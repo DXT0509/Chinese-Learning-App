@@ -121,8 +121,46 @@ class LessonViewModelTest {
         assertEquals(1, model.mistakeCount)
         assertEquals(90, model.lessonScore)
     }
+
+    @Test fun speechMatchesArabicDigitsForChineseNumbers() = check { stores ->
+        val model = stores.model()
+        model.goTo(LessonStep.Pronunciation)
+
+        model.speechResult(listOf("1"), 1200, "一")
+        assertEquals(true, model.state.value.feedback)
+
+        model.resetSpeech()
+        model.speechResult(listOf("5"), 1200, "五")
+        assertEquals(true, model.state.value.feedback)
+
+        model.resetSpeech()
+        model.speechResult(listOf("8"), 1200, "八")
+        assertEquals(true, model.state.value.feedback)
+
+        model.resetSpeech()
+        model.speechResult(listOf("10"), 1200, "十")
+        assertEquals(true, model.state.value.feedback)
+    }
     @Test fun translationIgnoresPunctuationButNotWrongCharactersAndNextWordKeepsTotalScore() = check { stores ->
         val model = stores.model()
+        model.appendCharacter("我")
+        model.appendCharacter("很")
+        model.appendCharacter("坏")
+        assertEquals("我很坏", model.state.value.translation)
+        model.setCharacterAt(1, "太")
+        assertEquals("我太坏", model.state.value.translation)
+        model.deleteCharacterAt(1)
+        assertEquals("我坏", model.state.value.translation)
+        model.setCharacterAt(1, "很")
+        model.appendCharacter("好")
+        assertEquals("我很好", model.state.value.translation)
+        model.replaceLastCharacter("好")
+        assertEquals("我很好", model.state.value.translation)
+        model.deleteLastCharacter()
+        assertEquals("我很", model.state.value.translation)
+        model.appendCharacter("好")
+        model.checkTranslation("我很好！")
+        assertEquals(true, model.state.value.feedback)
         model.editTranslation("你喝茶吗"); model.checkTranslation("你喝茶吗？")
         assertEquals(true, model.state.value.feedback)
         model.editTranslation("他喝茶吗"); model.checkTranslation("你喝茶吗？")

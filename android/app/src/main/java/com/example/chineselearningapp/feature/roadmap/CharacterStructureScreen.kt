@@ -380,7 +380,7 @@ fun CharacterStructureScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    TigerCanvas(width = 46.dp, height = 56.dp)
+                    MascotView(size = 56.dp)
                     Surface(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(
@@ -857,6 +857,8 @@ private fun getComponentInfo(comp: LessonComponent): ComponentInfo {
         "宀" -> ComponentInfo("Bộ miên", "Mái nhà", true, "🏠")
         "十" -> ComponentInfo("Bộ thập", "Số mười", true, "🔟")
         "一" -> ComponentInfo("Bộ nhất", "Số một", true, "1️⃣")
+        "五" -> ComponentInfo("Chữ ngũ", "Số năm", true, "5️⃣")
+        "八" -> ComponentInfo("Bộ bát", "Số tám, xòe ra", true, "8️⃣")
         "力" -> ComponentInfo("Bộ lực", "Sức mạnh", true, "💪")
         "又" -> ComponentInfo("Bộ hựu", "Lại nữa, bàn tay", false, "🧩")
         "寸" -> ComponentInfo("Bộ thốn", "Tấc, đơn vị đo", false, "📏")
@@ -929,6 +931,9 @@ private fun getComponentInfo(comp: LessonComponent): ComponentInfo {
  */
 private fun resolveMnemonic(word: RoadmapWord, lesson: RoadmapLesson): String? {
     return when (word.simplified) {
+        "一" -> "Chỉ 1 nét ngang duy nhất → số một"
+        "五" -> "Đọc 'wǔ' gần giống 'ngũ' → số năm"
+        "八" -> "Đọc 'bā' gần giống 'bát' → số tám"
         "好" -> "Mẹ có con bên cạnh → điều tốt đẹp"
         "你" -> "Người bạn nhỏ bên cạnh → người bạn"
         "他" -> "Người đứng bên cạnh → anh ấy"

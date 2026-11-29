@@ -1,6 +1,8 @@
 <resources>
     <string name="nav_home">Trang chủ</string>
     <string name="nav_learning">Học tập</string>
+    <string name="nav_vocabulary">Từ vựng</string>
+    <string name="profile_advanced_settings">Cài đặt nâng cao</string>
     <string name="learning_title">Lộ trình học tập</string>
     <string name="learning_soon">Lộ trình và các bài học tương tác mới sẽ sớm có mặt. Bạn có thể khám phá những bài học xem trước hiện có trong lúc chờ nhé.</string>
     <string name="learning_catalog">Khám phá bài học xem trước</string>

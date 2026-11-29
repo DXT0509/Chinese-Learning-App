@@ -527,9 +527,9 @@ internal fun PinyinInputScreen(
                     }
                 }
 
-                // Dòng gợi ý dưới ToneBar: "Hoặc gõ số: hao3 → hǎo" 11sp #7a9a88, căn giữa, margin top 8dp
+                // Dòng gợi ý dưới ToneBar: hướng dẫn gõ dấu số và gõ v thành ü / ǚ
                 Text(
-                    text = "Hoặc gõ số: hao3 → hǎo",
+                    text = "Gõ v thay ü (vd: nv3 → nǚ) · Hoặc gõ số: hao3 → hǎo",
                     fontSize = 11.sp,
                     color = SubtitleCaptionColor,
                     textAlign = TextAlign.Center,
@@ -541,9 +541,9 @@ internal fun PinyinInputScreen(
                 // 7. Spacer, hàng mascot (TigerMascot nhỏ + bubble)
                 Spacer(modifier = Modifier.weight(1f).defaultMinSize(minHeight = 20.dp))
 
-                TigerMascot(
+                MascotBubble(
                     message = "Nghe lại rồi nhập pinyin có dấu thanh nhé! 👂",
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))

@@ -14,8 +14,10 @@ import androidx.compose.ui.unit.sp
 // --- Colors ---
 val Primary = Color(0xFF1A7A4A)        // Xanh lá chính — nút CTA, active state, link
 val PrimaryDark = Color(0xFF0F5533)    // Gradient dark end, hero card
+val PrimaryShadow = Color(0xFF0A3D24)  // Deep 3D shadow for primary gradient cards
 val PrimaryLight = Color(0xFFF0FAF4)   // Background tint nhẹ
 val PrimaryMuted = Color(0xFFE8F5EE)   // Chip selected background
+val EmptyStateText = Color(0xFF6B8576) // Empty state body text
 
 val Surface0 = Color(0xFFF4F4F2)       // Page background
 val Surface1 = Color(0xFFF9F9F7)       // Card / input background
@@ -47,6 +49,29 @@ val MeaningLabel = Color(0xFF7A9A88)
 val ScreenGradientTop = Color(0xFFE3F4EA)
 val ScreenGradientMid = Color(0xFFF4FAF6)
 
+// --- Profile Screen Tokens ---
+val DividerSubtle = Color(0xFFEEF5F0)
+val StreakBg = Color(0xFFFFF0E0)
+val StreakBorder = Color(0xFFF5C99A)
+val SubtleMutedText = Color(0xFF8AA597)
+val LevelBadgeText = Color(0xFF3D7A58)
+
+// --- Home Screen Tokens ---
+val StreakActiveText = Color(0xFFE8700A)
+val StreakInactiveText = Color(0xFF8A7B6B)
+val GoldText = Color(0xFFB57A00)
+val GoldRing = Color(0xFFF5A623)
+val GoldFace = Color(0xFFFFD54A)
+val GoldSymbol = Color(0xFFC47A1A)
+val GoldButtonText = Color(0xFF5A3300)
+val CheckInTodayBg = Color(0xFFFFF7DC)
+val CheckInMissedBg = Color(0xFFF1EFEA)
+val CheckInMissedBorder = Color(0xFFD8D6CE)
+val FlameGradientStart = Color(0xFFFFB347)
+val FlameGradientEnd = Color(0xFFFF5A1F)
+val FlameCoreColor = Color(0xFFFFE08A)
+val ShieldGradientStart = Color(0xFF4BE08A)
+
 // --- Writing Redesign Tokens ---
 val SuccessStrokeColor = Color(0xFF1A9A58)
 val SuccessBannerBg = Color(0xFFDFF5E8)
@@ -72,6 +97,7 @@ val MicProcessingStart = Color(0xFF8FD4FF)
 val MicProcessingEnd = Color(0xFF2B84F0)
 val MicProcessingShadow = Color(0xFF124A99)
 val PronunNoteText = Color(0xFF8AA597)
+val NavInactive = Color(0xFF8AA597)
 
 // --- Scene 2 Structure Tokens ---
 val StructureChipBg = Color(0xFFE8F0FF)

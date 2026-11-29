@@ -82,6 +82,7 @@ fun WordIntroductionScreen(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val hapticsManager = com.example.chineselearningapp.core.feedback.rememberHapticsManager()
     val appPreferences = remember(context) { AppPreferences(context.applicationContext) }
     val audioVolume by appPreferences.audioVolume.collectAsState(initial = 1.0f)
 
@@ -169,7 +170,7 @@ fun WordIntroductionScreen(
         if (step == 3 && reading != null) {
             stampScaleAnim.snapTo(1.6f)
             try {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                hapticsManager.perform(haptic, HapticFeedbackType.LongPress)
             } catch (_: Exception) {}
             stampScaleAnim.animateTo(
                 targetValue = 1f,
@@ -473,9 +474,9 @@ fun WordIntroductionScreen(
                             // Bottom shadow 3dp #e8a5a5
                             Box(
                                 modifier = Modifier
-                                    .matchParentSize()
-                                    .offset(y = 3.dp)
-                                    .background(SealBorder, RoundedCornerShape(12.dp))
+                                .matchParentSize()
+                                .offset(y = 3.dp)
+                                .background(SealBorder, RoundedCornerShape(12.dp))
                             )
                             // Seal surface
                             Row(
@@ -497,6 +498,61 @@ fun WordIntroductionScreen(
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = DangerColor
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 6b. Thẻ Mẹo nhớ (Mnemonic, reveal bước 3)
+                val wordMnemonic = remember(word.simplified) {
+                    when (word.simplified) {
+                        "一" -> "Chỉ có 1 nét ngang duy nhất, như 1 ngón tay nằm ngang biểu thị số 1."
+                        "五" -> "wǔ đọc gần giống 'ngũ' trong âm Hán Việt (như ngũ hành, ngũ quan) → nhớ ngay là số 5!"
+                        "八" -> "bā đọc gần giống 'bát' (bỏ chữ t) → nhớ ngay là số 8! Chữ có 2 nét xòe ra hai bên."
+                        else -> null
+                    }
+                }
+                if (wordMnemonic != null) {
+                    RevealContainer(
+                        visible = step >= 3,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp, start = 8.dp, end = 8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .offset(y = 3.dp)
+                                    .background(Color(0xFFE8D39E), RoundedCornerShape(16.dp))
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Color(0xFFFFFBEB), RoundedCornerShape(16.dp))
+                                    .border(1.5.dp, Color(0xFFFDE68A), RoundedCornerShape(16.dp))
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "💡 MẸO NHỚ",
+                                    fontSize = 11.sp,
+                                    letterSpacing = 0.08.sp,
+                                    color = Color(0xFFB45309),
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = wordMnemonic,
+                                    fontSize = 14.sp,
+                                    lineHeight = 20.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    color = Color(0xFF78350F),
+                                    textAlign = TextAlign.Center
                                 )
                             }
                         }
@@ -531,6 +587,9 @@ fun WordIntroductionScreen(
                 step == 0 -> "Nhìn kỹ chữ này đi đã, rồi mới nhấn Tiếp tục nha 👀"
                 step == 1 -> "Bấm vào cái loa để nghe phát âm nhé 🔊"
                 step == 2 -> "Nghĩa của từ nè, nhẩm trong đầu thử xem 🧠"
+                step >= 3 && word.simplified == "一" -> "一 là số 1, chỉ có đúng một nét ngang duy nhất thôi nhé! ☝️"
+                step >= 3 && word.simplified == "五" -> "五 đọc là wǔ, gần giống 'ngũ' -> nhớ ngay là số 5 nhé! 🖐️"
+                step >= 3 && word.simplified == "八" -> "八 đọc là bā, gần giống 'bát' -> nhớ ngay là số 8 nhé! 🎱"
                 else -> "Hán Việt giúp nhớ nhanh hơn đó, nhớ sơ sơ là được 💪"
             }
 
@@ -540,7 +599,7 @@ fun WordIntroductionScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                TigerCanvas(width = 46.dp, height = 56.dp)
+                MascotView(size = 56.dp)
                 Surface(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(

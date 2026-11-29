@@ -14,4 +14,16 @@ class RemotePersonalVocabularyRepository @Inject constructor(
         .let { WordbookPage(it.items.map(SavedWordDto::domain), it.total, it.nextCursor) }
     override suspend fun remove(savedId: String) = session.authorized { api.remove(it, savedId) }
 }
-private fun SavedWordDto.domain() = SavedWord(id, entryId, simplified, pinyin, vietnamese, english, active)
+private fun SavedWordDto.domain() = SavedWord(
+    id = id,
+    entryId = entryId,
+    simplified = simplified,
+    pinyin = pinyin,
+    vietnamese = vietnamese,
+    english = english,
+    active = active,
+    savedAt = savedAt,
+    masteryLevel = masteryLevel,
+    nextReviewAt = nextReviewAt,
+    lastReviewedAt = lastReviewedAt
+)

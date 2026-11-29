@@ -14,7 +14,13 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import com.example.chineselearningapp.R
 
-internal val mainDestinations = listOf(Destination.Home, Destination.Learning, Destination.Review, Destination.Profile)
+internal val mainDestinations = listOf(
+    Destination.Home,
+    Destination.Learning,
+    Destination.Vocabulary,
+    Destination.Review,
+    Destination.Profile
+)
 
 internal fun NavHostController.openMainDestination(destination: Destination) {
     if (currentDestination?.route == destination.name) return
@@ -26,9 +32,16 @@ internal fun NavHostController.openMainDestination(destination: Destination) {
 }
 
 @Composable
-internal fun MainBottomBar(selected: Destination?, open: (Destination) -> Unit) {
+internal fun MainBottomBar(
+    selected: Destination?,
+    open: (Destination) -> Unit,
+    dueReviewCount: Int = 0,
+    homeBadgeDot: Boolean = false
+) {
     com.example.chineselearningapp.core.designsystem.AppBottomNav(
         selected = selected,
-        onSelect = open
+        onSelect = open,
+        dueReviewCount = dueReviewCount,
+        homeBadgeDot = homeBadgeDot
     )
 }

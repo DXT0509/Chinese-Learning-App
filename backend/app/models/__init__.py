@@ -23,6 +23,14 @@ from app.models.dictionary import (
     DictionaryEntry,
     DictionaryImport,
 )
+from app.models.home_systems import (  # noqa: F401
+    UserActivityDayLog,
+    UserCheckInDate,
+    UserGoldTransaction,
+    UserLevelProgress,
+    UserStreakState,
+    UserXpSession,
+)
 from app.models.learning import (
     Character,
     Lesson,

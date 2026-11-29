@@ -6,6 +6,10 @@ import com.example.chineselearningapp.feature.roadmap.LessonStep
 import com.example.chineselearningapp.feature.roadmap.LessonViewModel
 import com.example.chineselearningapp.feature.roadmap.ReviewSessionData
 import com.example.chineselearningapp.feature.roadmap.toReviewSession
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -80,46 +84,52 @@ class ReviewSessionTest {
 
     @Test
     fun testLessonViewModelResetReviewSessionAndCumulativeMistakes() {
-        val saved = SavedStateHandle()
-        val vm = LessonViewModel(saved)
+        val dispatcher = kotlinx.coroutines.test.StandardTestDispatcher()
+        kotlinx.coroutines.Dispatchers.setMain(dispatcher)
+        try {
+            val saved = SavedStateHandle()
+            val vm = LessonViewModel(saved)
 
-        // Make mistakes in prior lesson
-        vm.recordAnswer(false)
-        vm.recordAnswer(false)
-        assertEquals(2, vm.mistakeCount)
-        assertEquals(80, vm.lessonScore)
+            // Make mistakes in prior lesson
+            vm.recordAnswer(false)
+            vm.recordAnswer(false)
+            assertEquals(2, vm.mistakeCount)
+            assertEquals(80, vm.lessonScore)
 
-        // Start new ReviewSession -> mistakeCount re-initialized to 0
-        vm.resetReviewSession()
-        assertEquals(0, vm.mistakeCount)
-        assertEquals(100, vm.lessonScore)
-        assertEquals(LessonStep.MultipleChoice, vm.state.value.step)
-        assertEquals(50, vm.calculateReviewXp(50))
+            // Start new ReviewSession -> mistakeCount re-initialized to 0
+            vm.resetReviewSession()
+            assertEquals(0, vm.mistakeCount)
+            assertEquals(100, vm.lessonScore)
+            assertEquals(LessonStep.MultipleChoice, vm.state.value.step)
+            assertEquals(50, vm.calculateReviewXp(50))
 
-        // Word 1: 1 mistake in MultipleChoice
-        vm.recordAnswer(false)
-        assertEquals(1, vm.mistakeCount)
-        assertEquals(90, vm.lessonScore)
+            // Word 1: 1 mistake in MultipleChoice
+            vm.recordAnswer(false)
+            assertEquals(1, vm.mistakeCount)
+            assertEquals(90, vm.lessonScore)
 
-        // Word 1: correct in Writing
-        vm.recordAnswer(true)
-        assertEquals(1, vm.mistakeCount)
-        assertEquals(90, vm.lessonScore)
+            // Word 1: correct in Writing
+            vm.recordAnswer(true)
+            assertEquals(1, vm.mistakeCount)
+            assertEquals(90, vm.lessonScore)
 
-        // Move to next review word
-        vm.nextReviewWord()
-        // Cumulative mistake count is preserved across words in the session
-        assertEquals(1, vm.mistakeCount)
-        assertEquals(90, vm.lessonScore)
-        assertEquals(LessonStep.MultipleChoice, vm.state.value.step)
+            // Move to next review word
+            vm.nextReviewWord()
+            // Cumulative mistake count is preserved across words in the session
+            assertEquals(1, vm.mistakeCount)
+            assertEquals(90, vm.lessonScore)
+            assertEquals(LessonStep.MultipleChoice, vm.state.value.step)
 
-        // Word 2: speech skip counts as mistake
-        vm.skipSpeech()
-        assertEquals(2, vm.mistakeCount)
-        assertEquals(80, vm.lessonScore)
+            // Word 2: speech skip counts as mistake
+            vm.skipSpeech()
+            assertEquals(2, vm.mistakeCount)
+            assertEquals(80, vm.lessonScore)
 
-        // Final XP with 2 mistakes
-        assertEquals(40, vm.calculateReviewXp(50))
+            // Final XP with 2 mistakes
+            assertEquals(40, vm.calculateReviewXp(50))
+        } finally {
+            kotlinx.coroutines.Dispatchers.resetMain()
+        }
     }
 
     @Test

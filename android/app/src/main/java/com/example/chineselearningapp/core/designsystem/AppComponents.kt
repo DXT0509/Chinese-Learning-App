@@ -1,11 +1,16 @@
 package com.example.chineselearningapp.core.designsystem
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
@@ -25,10 +30,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -199,7 +206,8 @@ fun SectionLabel(
 }
 
 /**
- * BottomNav: 4 tab (Trang chủ / Học tập / Ôn tập / Hồ sơ), icon 24dp, label 10sp, active color Primary
+ * BottomNav: 5 tab (Trang chủ · Học tập · Từ vựng · Ôn tập · Hồ sơ),
+ * viên thuốc 48×28dp bo 14dp, icon 22dp, label 10sp, active Primary, huy hiệu Ôn tập.
  */
 data class NavTabItem(
     val destination: Destination,
@@ -211,11 +219,14 @@ data class NavTabItem(
 fun AppBottomNav(
     selected: Destination?,
     onSelect: (Destination) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    dueReviewCount: Int = 0,
+    homeBadgeDot: Boolean = false
 ) {
     val tabs = listOf(
         NavTabItem(Destination.Home, R.drawable.ic_home, stringResource(R.string.nav_home)),
         NavTabItem(Destination.Learning, R.drawable.ic_book, stringResource(R.string.nav_learning)),
+        NavTabItem(Destination.Vocabulary, R.drawable.ic_vocabulary, stringResource(R.string.nav_vocabulary)),
         NavTabItem(Destination.Review, R.drawable.ic_review, stringResource(R.string.review)),
         NavTabItem(Destination.Profile, R.drawable.ic_person, stringResource(R.string.profile))
     )
@@ -224,44 +235,137 @@ fun AppBottomNav(
         modifier = modifier
             .fillMaxWidth()
             .testTag("main_navigation"),
-        color = Surface2,
-        border = BorderStroke(1.dp, Border)
+        color = Surface2
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .height(60.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            tabs.forEach { tab ->
-                val isSelected = selected == tab.destination
-                val tintColor = if (isSelected) Primary else TextMuted
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable { onSelect(tab.destination) }
-                        .testTag("tab_${tab.destination.name}"),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        painter = painterResource(tab.iconRes),
-                        contentDescription = tab.label,
-                        tint = tintColor,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = tab.label,
-                        fontSize = 10.sp,
-                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-                        color = tintColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(thickness = 1.5.dp, color = LessonBorder)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(start = 6.dp, top = 8.dp, end = 6.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                tabs.forEach { tab ->
+                    val isSelected = selected == tab.destination
+                    val tintColor = if (isSelected) Primary else NavInactive
+                    val pillScale = remember { Animatable(1f) }
+                    val iconScale = remember { Animatable(1f) }
+                    var wasSelected by remember { mutableStateOf(isSelected) }
+
+                    LaunchedEffect(isSelected) {
+                        if (isSelected && !wasSelected) {
+                            pillScale.snapTo(0.85f)
+                            pillScale.animateTo(
+                                targetValue = 1f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                )
+                            )
+                        } else if (!isSelected) {
+                            pillScale.snapTo(1f)
+                        }
+                    }
+                    LaunchedEffect(isSelected) {
+                        if (isSelected && !wasSelected) {
+                            iconScale.snapTo(0.85f)
+                            iconScale.animateTo(
+                                targetValue = 1f,
+                                animationSpec = spring(
+                                    dampingRatio = 0.4f,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
+                        } else if (!isSelected) {
+                            iconScale.snapTo(1f)
+                        }
+                        wasSelected = isSelected
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .selectable(
+                                selected = isSelected,
+                                onClick = { onSelect(tab.destination) },
+                                role = Role.Tab
+                            )
+                            .testTag("tab_${tab.destination.name}"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Box(
+                            modifier = Modifier.size(width = 48.dp, height = 28.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .graphicsLayer {
+                                        scaleX = pillScale.value
+                                        scaleY = pillScale.value
+                                    }
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (isSelected) PrimaryMuted else Color.Transparent)
+                            )
+                            Icon(
+                                painter = painterResource(tab.iconRes),
+                                contentDescription = tab.label,
+                                tint = tintColor,
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .graphicsLayer {
+                                        scaleX = iconScale.value
+                                        scaleY = iconScale.value
+                                    }
+                            )
+                            if (tab.destination == Destination.Home && homeBadgeDot) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 0.dp, y = (-2).dp)
+                                        .size(9.dp)
+                                        .clip(CircleShape)
+                                        .background(ErrorColor)
+                                        .border(2.dp, Color.White, CircleShape)
+                                        .testTag("home_checkin_dot")
+                                )
+                            }
+                            if (tab.destination == Destination.Review && dueReviewCount > 0) {
+                                val badgeText = if (dueReviewCount > 99) "99+" else dueReviewCount.toString()
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 2.dp, y = (-3).dp)
+                                        .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                                        .clip(CircleShape)
+                                        .background(ErrorColor)
+                                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                                        .testTag("review_due_badge"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = badgeText,
+                                        color = Color.White,
+                                        fontSize = 9.sp,
+                                        lineHeight = 9.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = tab.label,
+                            fontSize = 10.sp,
+                            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                            color = tintColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

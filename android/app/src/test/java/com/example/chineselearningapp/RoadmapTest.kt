@@ -173,6 +173,21 @@ class RoadmapTest {
         assertEquals(listOf(ink), vm.state.value.strokes)
         assertTrue(repo.submissions.isEmpty())
     }
+    @Test fun localCheckWritingAcceptsFastSingleStrokeWithoutDurationError() = check {
+        val repo = FakeRoadmap().apply { content = lesson(listOf(activity("HANDWRITING"))) }
+        val vm = RoadmapViewModel(repo, SavedStateHandle(), "writer", WritingRecognizer(listOf("一")))
+        advanceUntilIdle(); vm.open(node()); advanceUntilIdle()
+        val ink = HandwritingStroke(listOf(HandwritingPoint(100f, 300f, 10), HandwritingPoint(800f, 300f, 250)))
+        vm.beginStroke(); vm.endStroke(ink); vm.checkWriting(submitEvidence = false); advanceUntilIdle()
+        assertNull(vm.state.value.error)
+        assertEquals(true, vm.state.value.writingResult)
+        assertNotNull(vm.state.value.writingSuccessToken)
+        assertTrue(repo.submissions.isEmpty())
+        vm.handwriting(); advanceUntilIdle()
+        val evidence = repo.submissions.single()
+        assertEquals("FREEHAND", evidence.kind)
+        assertTrue(evidence.durationMs >= 1000)
+    }
     @Test fun navigationDiscardsLateRecognitionAndSuccessDoesNotSubmitAfterLeaving() = check {
         val repo = FakeRoadmap().apply { content = lesson(listOf(activity("HANDWRITING"), activity("QUIZ"))) }
         val recognizer = WritingRecognizer().apply { gate = CompletableDeferred() }

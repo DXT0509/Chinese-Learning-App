@@ -15,12 +15,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.chineselearningapp.R
 import com.example.chineselearningapp.core.designsystem.TextSecondary
-import com.example.chineselearningapp.core.designsystem.TigerCanvas
+import com.example.chineselearningapp.core.designsystem.MascotView
 import com.example.chineselearningapp.domain.model.*
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
-fun VocabularyRoadmapScreen(state: RoadmapState, model: RoadmapViewModel, back: () -> Unit = {}) {
+fun VocabularyRoadmapScreen(
+    state: RoadmapState,
+    model: RoadmapViewModel,
+    showBack: Boolean = true,
+    back: () -> Unit = {}
+) {
     if (state.lesson != null) {
         if (state.lesson.type == "REVIEW") {
             val session = remember(state.lesson.nodeVersionId) { state.lesson.toReviewSession() }
@@ -88,8 +93,10 @@ fun VocabularyRoadmapScreen(state: RoadmapState, model: RoadmapViewModel, back: 
                     .padding(horizontal = 16.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = back) {
-                    Text(stringResource(R.string.screen_back))
+                if (showBack) {
+                    TextButton(onClick = back) {
+                        Text(stringResource(R.string.screen_back))
+                    }
                 }
                 Text(
                     text = state.selected?.title ?: stringResource(R.string.roadmap),
@@ -218,7 +225,7 @@ fun RoadmapEmpty() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        TigerCanvas(Modifier.size(72.dp, 88.dp))
+        MascotView(size = 88.dp)
         Text(
             text = stringResource(R.string.roadmap_empty),
             style = MaterialTheme.typography.titleLarge,

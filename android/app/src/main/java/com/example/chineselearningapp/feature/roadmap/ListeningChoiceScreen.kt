@@ -229,7 +229,7 @@ fun ListeningChoiceScreen(
                     modifier = Modifier.padding(top = 14.dp)
                 )
 
-                // 6. Lưới 2×2 đáp án (margin top 14dp, gap 12dp)
+                @Suppress("UnusedContentLambdaTargetStateParameter")
                 AnimatedContent(
                     targetState = question.questionIndex,
                     transitionSpec = {
@@ -288,9 +288,9 @@ fun ListeningChoiceScreen(
                 Spacer(modifier = Modifier.height(18.dp))
 
                 // 7. Mascot row
-                TigerMascot(
+                MascotBubble(
                     message = "Nghe kỹ rồi chọn chữ đúng nhé! 👂",
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
                 )
 
                 Spacer(modifier = Modifier.height(24.dp))

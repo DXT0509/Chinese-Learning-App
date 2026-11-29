@@ -5,7 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.chineselearningapp.R
 import com.example.chineselearningapp.domain.model.*
+import com.example.chineselearningapp.domain.repository.LevelRepository
 import com.example.chineselearningapp.domain.repository.RoadmapRepository
+import com.example.chineselearningapp.domain.repository.StreakRepository
 import com.example.chineselearningapp.feature.auth.data.SessionExpired
 import com.example.chineselearningapp.feature.dictionary.handwriting.*
 import com.google.gson.Gson
@@ -43,7 +45,9 @@ data class RoadmapState(
 
 /** Graph-scoped: pages survive detail navigation/rotation and are discarded at logout. */
 class RoadmapViewModel(private val repository: RoadmapRepository, private val saved: SavedStateHandle,
-    owner: String, private val recognizer: HandwritingRecognizer? = null) : ViewModel() {
+    owner: String, private val recognizer: HandwritingRecognizer? = null,
+    private val streakRepository: StreakRepository? = null,
+    private val levelRepository: LevelRepository? = null) : ViewModel() {
     private val prefix = "roadmap.$owner."
     private val gson = Gson()
     private val mutable = MutableStateFlow(RoadmapState())
@@ -254,8 +258,8 @@ class RoadmapViewModel(private val repository: RoadmapRepository, private val sa
     fun handwriting() {
         val strokes = state.value.strokes
         if (strokes.isEmpty() || state.value.drawing) return
-        val duration = strokes.sumOf { (it.points.last().timeMillis - it.points.first().timeMillis).coerceAtLeast(0) }
-        if (duration < 1000) { change { it.copy(error = R.string.roadmap_write_more) }; return }
+        val rawDuration = strokes.sumOf { (it.points.last().timeMillis - it.points.first().timeMillis).coerceAtLeast(0) }
+        val duration = rawDuration.coerceAtLeast(1000)
         // Split long gestures at shared original points, without snapping or synthesizing coordinates.
         val evidence = strokes.flatMap { stroke ->
             stroke.points.windowed(1000, 999, partialWindows = true).filter { it.size >= 2 }.map { points ->
@@ -303,6 +307,10 @@ class RoadmapViewModel(private val repository: RoadmapRepository, private val sa
             val result = repository.complete(run.id)
             saved[prefix + "completion"] = gson.toJson(result)
             change { it.copy(completion = result) }
+            streakRepository?.recordActivity()
+            if (result.exp > 0) {
+                levelRepository?.addXp(result.exp, run.id)
+            }
         }
     }
     fun skip() {
@@ -418,7 +426,7 @@ class RoadmapViewModel(private val repository: RoadmapRepository, private val sa
                 val results = engine.recognize(ink)
                 if (!stillCurrent()) return@launch
                 val correct = results.firstOrNull() == target
-                if (correct && ink.sumOf { it.points.last().timeMillis - it.points.first().timeMillis } < 1000) {
+                if (submitEvidence && correct && ink.sumOf { it.points.last().timeMillis - it.points.first().timeMillis } < 1000) {
                     change { it.copy(error = R.string.roadmap_write_more) }
                     return@launch
                 }
@@ -460,6 +468,11 @@ class RoadmapViewModel(private val repository: RoadmapRepository, private val sa
         val engine = checkNotNull(recognizer)
         engine.prepareModel {}
         return engine.recognize(strokes).firstOrNull()
+    }
+    suspend fun recognizeCharacters(strokes: List<HandwritingStroke>): List<String> {
+        val engine = checkNotNull(recognizer)
+        engine.prepareModel {}
+        return handwritingCandidates(engine.recognize(strokes))
     }
     suspend fun media(assetId: String): RoadmapMedia {
         val nodeId = checkNotNull(state.value.lesson).nodeVersionId

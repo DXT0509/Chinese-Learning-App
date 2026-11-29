@@ -1,5 +1,6 @@
 package com.example.chineselearningapp.feature.roadmap
 
+import com.example.chineselearningapp.domain.model.MascotExpression
 import android.media.AudioManager
 import android.media.ToneGenerator
 import androidx.activity.compose.BackHandler
@@ -382,6 +383,7 @@ fun LessonSettingsSheet(
     val appPreferences = remember(context) { AppPreferences(context.applicationContext) }
     val scope = rememberCoroutineScope()
     val audioVolume by appPreferences.audioVolume.collectAsState(initial = 1.0f)
+    val soundEffectsEnabled by appPreferences.soundEffectsEnabled.collectAsState(initial = true)
     var currentVol by remember(audioVolume) { mutableFloatStateOf(audioVolume) }
     var previousVolume by rememberSaveable { mutableFloatStateOf(0.70f) }
 
@@ -545,7 +547,7 @@ fun LessonSettingsSheet(
                         onValueChange = { newVol ->
                             currentVol = newVol
                             val now = System.currentTimeMillis()
-                            if (now - lastTingTime > 150L && newVol > 0.05f) {
+                            if (soundEffectsEnabled && now - lastTingTime > 150L && newVol > 0.05f) {
                                 lastTingTime = now
                                 try { toneGen?.startTone(ToneGenerator.TONE_PROP_BEEP, 40) } catch (_: Exception) {}
                             }
@@ -967,7 +969,7 @@ fun ResultBanner(
     val btnBgColor = if (isCorrect) Primary else DangerButtonBg
     val btnShadowColor = if (isCorrect) PrimaryDark else DangerColor
 
-    val tigerVariant = if (isCorrect) TigerVariant.Happy else TigerVariant.Sad
+    val mascotExpression = if (isCorrect) MascotExpression.HAPPY else MascotExpression.SAD
 
     // Continuous bouncing for happy tiger: translateY 0 -> -8dp
     val infiniteTransition = rememberInfiniteTransition(label = "HappyTigerBounce")
@@ -1004,12 +1006,11 @@ fun ResultBanner(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Tiger avatar: 54x64dp
-                TigerCanvas(
+                MascotView(
                     modifier = Modifier.offset(y = tigerOffset),
-                    variant = tigerVariant,
+                    expression = mascotExpression,
                     animateIdle = !isCorrect,
-                    width = 54.dp,
-                    height = 64.dp
+                    size = 64.dp,
                 )
 
                 // Text column

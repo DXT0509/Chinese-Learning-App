@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
@@ -26,6 +27,13 @@ class UserInfo(BaseModel):
     display_name: str
     email: str | None
     email_verified: bool = False
+    created_at: datetime | None = None
+    mascot_character: str = "TIGER"
+
+
+class MascotUpdateInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    mascot_character: Literal["TIGER", "CROCODILE", "PANDA", "RABBIT"]
 
 
 class Tokens(BaseModel):

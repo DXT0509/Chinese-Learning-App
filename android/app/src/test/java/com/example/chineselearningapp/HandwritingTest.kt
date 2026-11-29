@@ -155,7 +155,7 @@ class HandwritingTest {
         search.edit(field.text); advanceUntilIdle()
         vm.open(); advanceUntilIdle(); vm.draw(); vm.recognize(); advanceUntilIdle()
         vm.select("你") { field = insertHandwriting(field, it); search.edit(field.text) }
-        runCurrent(); advanceTimeBy(299); runCurrent(); assertEquals(listOf("学"), queries)
+        runCurrent(); advanceTimeBy(149); runCurrent(); assertEquals(listOf("学"), queries)
         advanceTimeBy(1); runCurrent(); assertEquals(listOf("学", "学你"), queries)
         search.edit("学生", true); advanceUntilIdle(); assertEquals(2, queries.size)
         search.edit("学生", false); advanceUntilIdle(); assertEquals("学生", queries.last())

@@ -534,7 +534,7 @@ internal fun WritingScreen(
                     } else {
                         "Giờ tự viết thử xem nào, không cần hoàn hảo đâu 😄"
                     }
-                    TigerMascot(message = mascotMessage)
+                    MascotBubble(message = mascotMessage)
 
                     val canCheck = enabled && !state.drawing && state.strokes.isNotEmpty()
                     LessonPrimary3DButton(

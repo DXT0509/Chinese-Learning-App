@@ -29,9 +29,9 @@ class ReviewPinyinKeyboardUiTest {
         compose.onNodeWithTag("review_answer_PINYIN").performTextInput("n")
         compose.onNodeWithTag("pinyin_key_ü").performClick()
         compose.onNodeWithTag("pinyin_key_3").performClick()
-        compose.onNodeWithTag("review_answer_PINYIN").assertTextContains("nü3")
+        compose.onNodeWithTag("review_answer_PINYIN").assertTextContains("nǚ")
         compose.onNodeWithTag("pinyin_key_4").performClick()
-        compose.runOnIdle { assertEquals("nü4", value) }
+        compose.runOnIdle { assertEquals("nǜ", value) }
     }
     @Test fun controlsAreDisabledDuringSubmission() {
         compose.setContent {

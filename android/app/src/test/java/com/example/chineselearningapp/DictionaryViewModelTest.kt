@@ -31,8 +31,8 @@ class DictionaryViewModelTest {
 
     @Test fun debounceCancelsTypingAndDoesNotRepeatForCursorOrWhitespace() = scenario { repo ->
         val vm = DictionarySearchViewModel(repo, SavedStateHandle())
-        vm.edit("\u5b66"); runCurrent(); advanceTimeBy(200)
-        vm.edit("\u5b66\u751f"); runCurrent(); advanceTimeBy(299); runCurrent()
+        vm.edit("\u5b66"); runCurrent(); advanceTimeBy(100)
+        vm.edit("\u5b66\u751f"); runCurrent(); advanceTimeBy(149); runCurrent()
         assertTrue(repo.queries.isEmpty())
         advanceTimeBy(1); runCurrent()
         assertEquals(listOf("\u5b66\u751f" to 0), repo.queries)
@@ -58,8 +58,8 @@ class DictionaryViewModelTest {
             DictionaryPage(listOf(suggestion(q)), null)
         }
         val vm = DictionarySearchViewModel(repo, SavedStateHandle())
-        vm.edit("old"); runCurrent(); advanceTimeBy(300); runCurrent()
-        vm.edit("new"); runCurrent(); advanceTimeBy(300); runCurrent()
+        vm.edit("old"); runCurrent(); advanceTimeBy(150); runCurrent()
+        vm.edit("new"); runCurrent(); advanceTimeBy(150); runCurrent()
         assertEquals("new", vm.state.value.items.single().entryId)
         gate.complete(Unit); advanceUntilIdle()
         assertEquals("new", vm.state.value.items.single().entryId)
@@ -132,5 +132,15 @@ class DictionaryViewModelTest {
         detail.retry(); advanceUntilIdle()
         assertEquals(DictionaryPhase.Results, detail.state.value.phase)
         assertEquals(listOf("vi", "en"), detail.state.value.entry!!.meaningGroups.map { it.key })
+    }
+
+    @Test fun rankDictionarySuggestionsOrdersExactThenPrefixThenContains() {
+        val items = listOf(
+            DictionarySuggestion("3", "大学", "dà xué", "đại học", listOf("vi"), "CC"),
+            DictionarySuggestion("2", "学生", "xué shēng", "học sinh", listOf("vi"), "CC"),
+            DictionarySuggestion("1", "学", "xué", "học", listOf("vi"), "CC")
+        )
+        assertEquals(listOf("1", "2", "3"), rankDictionarySuggestions(items, "学").map { it.entryId })
+        assertEquals(listOf("1", "2", "3"), rankDictionarySuggestions(items, "xue").map { it.entryId })
     }
 }

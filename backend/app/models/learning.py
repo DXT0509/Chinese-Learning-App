@@ -31,6 +31,9 @@ class User(CreatedAt, Base):
     google_sub: Mapped[str | None] = mapped_column(String(255), unique=True)
     display_name: Mapped[str] = mapped_column(String(200))
     email: Mapped[str | None] = mapped_column(String(320))
+    mascot_character: Mapped[str] = mapped_column(
+        String(32), default="TIGER", server_default="TIGER"
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )

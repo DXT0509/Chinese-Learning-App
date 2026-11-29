@@ -49,6 +49,10 @@ object AppModule {
         retrofit.create(com.example.chineselearningapp.core.network.ReviewApi::class.java)
 
     @Provides @Singleton
+    fun homeSystemsApi(retrofit: Retrofit): com.example.chineselearningapp.core.network.HomeSystemsApi =
+        retrofit.create(com.example.chineselearningapp.core.network.HomeSystemsApi::class.java)
+
+    @Provides @Singleton
     fun client(): OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS)
         .callTimeout(15, TimeUnit.SECONDS).build()
@@ -77,6 +81,9 @@ abstract class RepositoryModule {
     abstract fun personalVocabulary(implementation: com.example.chineselearningapp.feature.vocabulary.data.RemotePersonalVocabularyRepository): com.example.chineselearningapp.domain.repository.PersonalVocabularyRepository
 
     @Binds @Singleton
+    abstract fun learnedWords(implementation: com.example.chineselearningapp.feature.vocabulary.data.DefaultLearnedWordsRepository): com.example.chineselearningapp.domain.repository.LearnedWordsRepository
+
+    @Binds @Singleton
     abstract fun dictionary(implementation: com.example.chineselearningapp.feature.dictionary.data.RemoteDictionaryRepository): com.example.chineselearningapp.domain.repository.DictionaryRepository
 
     @Binds @Singleton
@@ -88,4 +95,39 @@ abstract class RepositoryModule {
 
     @Binds @Singleton
     abstract fun vocabulary(implementation: LocalVocabularyRepository): VocabularyRepository
+
+    @Binds @Singleton
+    abstract fun localDateProvider(
+        implementation: com.example.chineselearningapp.core.time.SystemLocalDateProvider,
+    ): com.example.chineselearningapp.domain.model.LocalDateProvider
+
+    @Binds @Singleton
+    abstract fun timeProvider(
+        implementation: com.example.chineselearningapp.core.time.SystemTimeProvider,
+    ): com.example.chineselearningapp.domain.model.TimeProvider
+
+    @Binds @Singleton
+    abstract fun level(
+        implementation: com.example.chineselearningapp.feature.home.data.RemoteLevelRepository,
+    ): com.example.chineselearningapp.domain.repository.LevelRepository
+
+    @Binds @Singleton
+    abstract fun streak(
+        implementation: com.example.chineselearningapp.feature.home.data.RemoteStreakRepository,
+    ): com.example.chineselearningapp.domain.repository.StreakRepository
+
+    @Binds @Singleton
+    abstract fun gold(
+        implementation: com.example.chineselearningapp.feature.home.data.RemoteGoldRepository,
+    ): com.example.chineselearningapp.domain.repository.GoldRepository
+
+    @Binds @Singleton
+    abstract fun checkIn(
+        implementation: com.example.chineselearningapp.feature.home.data.RemoteCheckInRepository,
+    ): com.example.chineselearningapp.domain.repository.CheckInRepository
+
+    @Binds @Singleton
+    abstract fun mascot(
+        implementation: com.example.chineselearningapp.feature.profile.data.DefaultMascotRepository,
+    ): com.example.chineselearningapp.domain.repository.MascotRepository
 }

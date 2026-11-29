@@ -1,6 +1,7 @@
 package com.example.chineselearningapp.core.datastore
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -29,5 +30,41 @@ class AppPreferences @Inject constructor(@param:ApplicationContext private val c
 
     suspend fun setAudioVolume(volume: Float) {
         context.appPreferences.edit { it[audioVolumeKey] = volume.coerceIn(0f, 1f) }
+    }
+
+    private val soundEffectsEnabledKey = booleanPreferencesKey("sound_effects_enabled")
+    val soundEffectsEnabled: Flow<Boolean> = context.appPreferences.data.map { it[soundEffectsEnabledKey] ?: true }
+
+    suspend fun setSoundEffectsEnabled(enabled: Boolean) {
+        context.appPreferences.edit { it[soundEffectsEnabledKey] = enabled }
+    }
+
+    private val hapticsEnabledKey = booleanPreferencesKey("haptics_enabled")
+    val hapticsEnabled: Flow<Boolean> = context.appPreferences.data.map { it[hapticsEnabledKey] ?: true }
+
+    suspend fun setHapticsEnabled(enabled: Boolean) {
+        context.appPreferences.edit { it[hapticsEnabledKey] = enabled }
+    }
+
+    private val selectedMascotIdKey = stringPreferencesKey("selected_mascot_id")
+    val selectedMascotId: Flow<String> = context.appPreferences.data.map { it[selectedMascotIdKey] ?: "TIGER" }
+
+    suspend fun setSelectedMascotId(mascotId: String) {
+        context.appPreferences.edit { it[selectedMascotIdKey] = mascotId }
+    }
+
+    private val pendingMascotSyncKey = booleanPreferencesKey("pending_mascot_sync")
+    val pendingMascotSync: Flow<Boolean> = context.appPreferences.data.map { it[pendingMascotSyncKey] ?: false }
+
+    suspend fun setPendingMascotSync(pending: Boolean) {
+        context.appPreferences.edit { it[pendingMascotSyncKey] = pending }
+    }
+
+    /** Clear user-specific preferences (e.g., character selection) on sign out. */
+    suspend fun clearUserPreferences() {
+        context.appPreferences.edit { prefs ->
+            prefs.remove(selectedMascotIdKey)
+            prefs.remove(pendingMascotSyncKey)
+        }
     }
 }

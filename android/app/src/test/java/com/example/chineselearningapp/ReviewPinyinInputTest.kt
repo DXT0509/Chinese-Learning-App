@@ -7,14 +7,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReviewPinyinInputTest {
-    @Test fun buildsUmlautAndNumberedToneWithoutSpecialKeyboard() {
+    @Test fun buildsUmlautAndToneMarkWithoutSpecialKeyboard() {
         val first = insertPinyinKey(TextFieldValue("n", TextRange(1)), "ü")
         val result = insertPinyinKey(first, "3")
-        assertEquals("nü3", result.text); assertEquals(TextRange(3), result.selection)
+        assertEquals("nǚ", result.text); assertEquals(TextRange(2), result.selection)
     }
     @Test fun toneKeyCorrectsPreviousToneInsteadOfAppendingAnotherDigit() {
-        assertEquals("nv4", insertPinyinKey(TextFieldValue("nv3", TextRange(3)), "4").text)
-        assertEquals("nu:3", insertPinyinKey(TextFieldValue("nu:", TextRange(3)), "3").text)
+        assertEquals("nǜ", insertPinyinKey(TextFieldValue("nv3", TextRange(3)), "4").text)
+        assertEquals("nǜ", insertPinyinKey(TextFieldValue("nǚ", TextRange(2)), "4").text)
     }
     @Test fun insertsAtCursorAndReplacesSelectionWithoutChangingOtherSyllables() {
         val result = insertPinyinKey(TextFieldValue("n3 hao3", TextRange(1)), "ü")

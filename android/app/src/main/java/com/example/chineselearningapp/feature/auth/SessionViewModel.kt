@@ -131,6 +131,11 @@ class SessionViewModel @Inject constructor(private val repository: SessionReposi
         signedOut()
     }
 
+    fun forceLogout() = operation {
+        repository.forceLogout()
+        signedOut()
+    }
+
     fun start(versionId: String) = operation {
         val request = startRequests.getOrPut(versionId) { UUID.randomUUID().toString() }
         open(repository.start(versionId, request))

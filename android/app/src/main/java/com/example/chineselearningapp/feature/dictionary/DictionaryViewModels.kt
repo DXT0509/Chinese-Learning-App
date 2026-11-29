@@ -10,6 +10,8 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import retrofit2.HttpException
+import java.text.Normalizer
+import java.util.Locale
 
 const val DICTIONARY_SEARCH_ROUTE = "dictionary"
 const val DICTIONARY_DETAIL_ROUTE = "dictionary/{entryId}"
@@ -63,7 +65,7 @@ class DictionarySearchViewModel(private val repository: DictionaryRepository,
         mutableState.value = DictionarySearchState(raw, phase)
         if (phase != DictionaryPhase.Typing || composing) return
         operation = viewModelScope.launch {
-            if (!immediate) delay(300)
+            if (!immediate) delay(150)
             if (ticket != generation) return@launch
             mutableState.value = state.value.copy(phase = DictionaryPhase.Loading)
             try {
@@ -71,7 +73,9 @@ class DictionarySearchViewModel(private val repository: DictionaryRepository,
                 ensureActive()
                 if (ticket == generation) mutableState.value = state.value.copy(
                     phase = if (page.items.isEmpty()) DictionaryPhase.NoResults else DictionaryPhase.Results,
-                    items = page.items, nextOffset = page.nextOffset)
+                    items = rankDictionarySuggestions(page.items, query),
+                    nextOffset = page.nextOffset
+                )
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 if (ticket == generation) mutableState.value = state.value.copy(phase = error.phase())
@@ -87,10 +91,11 @@ class DictionarySearchViewModel(private val repository: DictionaryRepository,
         mutableState.value = current.copy(loadingMore = true, pageError = false)
         operation = viewModelScope.launch {
             try {
-                val page = repository.search(current.query.trim(), offset)
+                val query = current.query.trim()
+                val page = repository.search(query, offset)
                 ensureActive()
                 if (ticket == generation) mutableState.value = state.value.copy(
-                    items = (current.items + page.items).distinctBy { it.entryId },
+                    items = rankDictionarySuggestions((current.items + page.items).distinctBy { it.entryId }, query),
                     nextOffset = page.nextOffset?.takeIf { it > offset && it <= 1000 }, loadingMore = false)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
@@ -127,4 +132,42 @@ private fun Exception.phase() = when {
     this is HttpException && code() == 404 -> DictionaryPhase.NotFound
     this is HttpException && code() == 422 -> DictionaryPhase.Invalid
     else -> DictionaryPhase.Error
+}
+
+internal fun rankDictionarySuggestions(
+    items: List<DictionarySuggestion>,
+    query: String
+): List<DictionarySuggestion> {
+    val trimmed = query.trim()
+    if (trimmed.isEmpty() || items.size <= 1) return items
+    val qLower = trimmed.lowercase(Locale.ROOT)
+    val qAscii = stripDiacritics(qLower).replace(" ", "")
+
+    fun matchTier(item: DictionarySuggestion): Int {
+        val hanzi = item.simplified
+        val pinyinLower = item.pinyin.lowercase(Locale.ROOT)
+        val pinyinAscii = stripDiacritics(pinyinLower).replace(" ", "")
+        val meaningLower = item.shortVietnameseMeaning?.lowercase(Locale.ROOT).orEmpty()
+
+        return when {
+            hanzi == trimmed ||
+                pinyinLower == qLower ||
+                (qAscii.isNotEmpty() && pinyinAscii == qAscii) ||
+                meaningLower == qLower -> 0
+            hanzi.startsWith(trimmed) ||
+                pinyinLower.startsWith(qLower) ||
+                (qAscii.isNotEmpty() && pinyinAscii.startsWith(qAscii)) ||
+                meaningLower.startsWith(qLower) -> 1
+            else -> 2
+        }
+    }
+
+    return items.sortedBy(::matchTier)
+}
+
+private fun stripDiacritics(value: String): String {
+    val normalized = Normalizer.normalize(value, Normalizer.Form.NFD)
+    return normalized.replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+        .replace('đ', 'd')
+        .replace('Đ', 'D')
 }

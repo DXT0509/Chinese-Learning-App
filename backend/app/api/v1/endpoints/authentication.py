@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from app.dependencies.authentication import Database, current_user_id
 from app.models import User
-from app.schemas.session import Credentials, RefreshInput, Tokens, UserInfo
+from app.schemas.session import Credentials, MascotUpdateInput, RefreshInput, Tokens, UserInfo
 from app.services.authentication import authenticate, rotate
 
 # Bounded, single-process local-development throttle. Deploy with one worker until
@@ -69,3 +69,18 @@ async def logout(data: RefreshInput, session: Database):
 @router.get("/me", response_model=UserInfo)
 async def me(session: Database, user_id: Annotated[UUID, Depends(current_user_id)]):
     return await session.get(User, user_id)
+
+
+@router.patch("/me/mascot", response_model=UserInfo)
+async def update_mascot(
+    body: MascotUpdateInput,
+    session: Database,
+    user_id: Annotated[UUID, Depends(current_user_id)],
+):
+    user = await session.get(User, user_id)
+    if user is None:
+        raise HTTPException(404, "User not found")
+    user.mascot_character = body.mascot_character
+    await session.commit()
+    await session.refresh(user)
+    return user

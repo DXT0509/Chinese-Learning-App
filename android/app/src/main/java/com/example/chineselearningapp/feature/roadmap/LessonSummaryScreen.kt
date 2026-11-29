@@ -1,5 +1,6 @@
 package com.example.chineselearningapp.feature.roadmap
 
+import com.example.chineselearningapp.domain.model.MascotExpression
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -59,6 +60,7 @@ internal fun LessonSummaryScreen(
     status: @Composable () -> Unit = {}
 ) {
     val haptic = LocalHapticFeedback.current
+    val hapticsManager = com.example.chineselearningapp.core.feedback.rememberHapticsManager()
 
     val targetAccuracy = state.accuracy
     val targetSeconds = state.elapsedTime.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
@@ -118,7 +120,7 @@ internal fun LessonSummaryScreen(
         // 0.5s Star 1 pops
         launch {
             delay(500)
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            hapticsManager.perform(haptic, HapticFeedbackType.TextHandleMove)
             launch { star1Scale.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)) }
             launch { star1Rotation.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)) }
         }
@@ -126,7 +128,7 @@ internal fun LessonSummaryScreen(
         // 0.8s Star 2 pops
         launch {
             delay(800)
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            hapticsManager.perform(haptic, HapticFeedbackType.TextHandleMove)
             launch { star2Scale.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)) }
             launch { star2Rotation.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)) }
         }
@@ -134,7 +136,7 @@ internal fun LessonSummaryScreen(
         // 1.1s Star 3 pops
         launch {
             delay(1100)
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            hapticsManager.perform(haptic, HapticFeedbackType.TextHandleMove)
             launch { star3Scale.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)) }
             launch { star3Rotation.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)) }
         }
@@ -290,17 +292,16 @@ internal fun LessonSummaryScreen(
                 SunburstBackground(
                     modifier = Modifier.size(190.dp)
                 )
-                TigerCanvas(
+                MascotView(
                     modifier = Modifier
                         .graphicsLayer {
                             scaleX = tigerInScale.value
                             scaleY = tigerInScale.value
                             translationY = tigerInOffsetY.value + tigerJump.dp.toPx()
                         },
-                    variant = if (isCelebrate) TigerVariant.Celebrate else TigerVariant.Encourage,
+                    expression = if (isCelebrate) MascotExpression.CELEBRATE else MascotExpression.ENCOURAGE,
                     animateIdle = false,
-                    width = 68.dp,
-                    height = 82.dp
+                    size = 82.dp,
                 )
             }
 
@@ -338,9 +339,8 @@ internal fun LessonSummaryScreen(
             SummaryCtaButton(
                 text = "Tiếp tục học →",
                 onClick = {
-                    if (completion != null || hasNextWord) continuePath()
-                    else if (ready) complete()
-                    else resume()
+                    if (ready && completion == null) complete()
+                    continuePath()
                 },
                 enabled = enabled,
                 alpha = ctaAlpha.value,

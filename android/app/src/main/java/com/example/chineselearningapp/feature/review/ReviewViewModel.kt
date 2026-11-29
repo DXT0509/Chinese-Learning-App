@@ -33,7 +33,8 @@ data class ReviewUiState(val loading: Boolean = false, val dashboard: ReviewDash
     val queuedStages: Set<String> = emptySet(), val activeSeconds: Int = 0)
 
 class ReviewViewModel(private val repository: ReviewRepository, private val saved: SavedStateHandle,
-    owner: String, private val random: kotlin.random.Random = kotlin.random.Random.Default) : ViewModel() {
+    owner: String, private val random: kotlin.random.Random = kotlin.random.Random.Default,
+    private val streakRepository: StreakRepository? = null) : ViewModel() {
     private val mutableState = MutableStateFlow(ReviewUiState())
     val state = mutableState.asStateFlow()
     private var busy = false
@@ -355,6 +356,7 @@ class ReviewViewModel(private val repository: ReviewRepository, private val save
         updateDraftState()
         saved["feedback"] = true
         mutableState.value = state.value.copy(feedbackVisible = true)
+        streakRepository?.recordActivity()
     }
     private suspend fun reconcile(id: String) {
         val current = repository.question(id)

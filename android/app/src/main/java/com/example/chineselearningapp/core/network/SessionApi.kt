@@ -10,7 +10,14 @@ data class TokensDto(
     @SerializedName("access_token") val access: String,
     @SerializedName("refresh_token") val refresh: String
 )
-data class AccountDto(val id: String, val email: String?, @SerializedName("display_name") val displayName: String? = null)
+data class AccountDto(
+    val id: String,
+    val email: String?,
+    @SerializedName("display_name") val displayName: String? = null,
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("mascot_character") val mascotCharacter: String? = null,
+)
+data class MascotUpdateDto(@SerializedName("mascot_character") val mascotCharacter: String)
 data class LessonDto(@SerializedName("lesson_version_id") val versionId: String, val title: String, val version: Int = 1)
 data class StartDto(
     @SerializedName("lesson_version_id") val versionId: String,
@@ -27,6 +34,7 @@ interface SessionApi {
     @POST("api/v1/auth/refresh") suspend fun refresh(@Body data: RefreshDto): TokensDto
     @POST("api/v1/auth/logout") suspend fun logout(@Body data: RefreshDto)
     @GET("api/v1/auth/me") suspend fun me(@Header("Authorization") auth: String): AccountDto
+    @PATCH("api/v1/auth/me/mascot") suspend fun updateMascot(@Header("Authorization") auth: String, @Body data: MascotUpdateDto): AccountDto
     @GET("api/v1/lessons") suspend fun catalog(@Header("Authorization") auth: String): List<LessonDto>
     @GET("api/v1/learning-runs") suspend fun runs(@Header("Authorization") auth: String): List<RunDto>
     @POST("api/v1/learning-runs") suspend fun start(@Header("Authorization") auth: String, @Body data: StartDto): RunDto

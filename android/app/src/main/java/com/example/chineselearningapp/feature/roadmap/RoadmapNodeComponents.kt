@@ -753,7 +753,7 @@ fun RoadmapPathNode(
                     .then(mascotPadding),
                 contentAlignment = mascotAlignment
             ) {
-                TigerCanvas()
+                MascotView()
             }
         }
 

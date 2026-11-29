@@ -1,13 +1,8 @@
 package com.example.chineselearningapp.feature.roadmap
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioManager
 import android.media.ToneGenerator
-import android.os.Build
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -22,6 +17,8 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.example.chineselearningapp.core.datastore.AppPreferences
+import com.example.chineselearningapp.core.feedback.HapticsManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.cos
@@ -31,13 +28,14 @@ import kotlin.random.Random
 /**
  * Haptic and Sound feedback helper for Writing scene results.
  */
-class WritingFeedbackPlayer(private val context: Context, private val volumeSupplier: () -> Float) {
-    private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        val manager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-        manager?.defaultVibrator
-    } else {
-        @Suppress("DEPRECATION")
-        context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+class WritingFeedbackPlayer(
+    private val context: Context,
+    private val volumeSupplier: () -> Float,
+    private val hapticsManager: HapticsManager? = null,
+    private val soundEffectsEnabledSupplier: () -> Boolean = { true },
+) {
+    private val resolvedHaptics: HapticsManager by lazy {
+        hapticsManager ?: HapticsManager(context.applicationContext, AppPreferences(context.applicationContext))
     }
 
     private var toneGen: ToneGenerator? = try {
@@ -46,42 +44,24 @@ class WritingFeedbackPlayer(private val context: Context, private val volumeSupp
         null
     }
 
-    @SuppressLint("MissingPermission")
     fun playCorrect() {
         val vol = volumeSupplier()
         // Haptic: 2 short pulses (20ms on, 40ms off, 20ms on)
-        if (vibrator?.hasVibrator() == true) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val timings = longArrayOf(0, 20, 40, 20)
-                val amplitudes = intArrayOf(0, 180, 0, 220)
-                vibrator.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
-            } else {
-                @Suppress("DEPRECATION")
-                vibrator.vibrate(longArrayOf(0, 20, 40, 20), -1)
-            }
-        }
-        // Sound: upbeat "ting" respecting volume
-        if (vol > 0.05f) {
+        resolvedHaptics.vibrateWaveform(longArrayOf(0, 20, 40, 20), intArrayOf(0, 180, 0, 220))
+        // Sound: upbeat "ting" respecting volume and sound effects toggle
+        if (soundEffectsEnabledSupplier() && vol > 0.05f) {
             try {
                 toneGen?.startTone(ToneGenerator.TONE_PROP_PROMPT, (150 * vol).toInt().coerceAtLeast(40))
             } catch (_: Exception) {}
         }
     }
 
-    @SuppressLint("MissingPermission")
     fun playIncorrect() {
         val vol = volumeSupplier()
         // Haptic: 1 strong pulse 60ms
-        if (vibrator?.hasVibrator() == true) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator.vibrate(VibrationEffect.createOneShot(60, VibrationEffect.DEFAULT_AMPLITUDE))
-            } else {
-                @Suppress("DEPRECATION")
-                vibrator.vibrate(60)
-            }
-        }
+        resolvedHaptics.vibrateOneShot(60)
         // Sound: gentle non-jarring "buzz"
-        if (vol > 0.05f) {
+        if (soundEffectsEnabledSupplier() && vol > 0.05f) {
             try {
                 toneGen?.startTone(ToneGenerator.TONE_PROP_BEEP2, (120 * vol).toInt().coerceAtLeast(30))
             } catch (_: Exception) {}
@@ -97,7 +77,12 @@ class WritingFeedbackPlayer(private val context: Context, private val volumeSupp
 @Composable
 fun rememberWritingFeedbackPlayer(volumeSupplier: () -> Float): WritingFeedbackPlayer {
     val context = LocalContext.current.applicationContext
-    val player = remember(context) { WritingFeedbackPlayer(context, volumeSupplier) }
+    val appPreferences = remember(context) { AppPreferences(context) }
+    val hapticsManager = com.example.chineselearningapp.core.feedback.rememberHapticsManager()
+    val soundEffectsEnabled by appPreferences.soundEffectsEnabled.collectAsState(initial = true)
+    val player = remember(context, hapticsManager) {
+        WritingFeedbackPlayer(context, volumeSupplier, hapticsManager) { soundEffectsEnabled }
+    }
     DisposableEffect(player) {
         onDispose { player.release() }
     }

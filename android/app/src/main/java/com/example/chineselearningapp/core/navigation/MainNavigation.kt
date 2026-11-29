@@ -25,10 +25,13 @@ import com.example.chineselearningapp.R
 import com.example.chineselearningapp.core.designsystem.*
 import com.example.chineselearningapp.feature.auth.*
 import com.example.chineselearningapp.feature.home.HomeScreen
+import com.example.chineselearningapp.feature.home.HomeUiState
+import com.example.chineselearningapp.feature.home.HomeViewModel
+import com.example.chineselearningapp.feature.home.StreakIncrementOverlay
 import com.example.chineselearningapp.feature.lesson.*
 import com.example.chineselearningapp.feature.roadmap.*
-import com.example.chineselearningapp.feature.learning.LearningScreen
 import com.example.chineselearningapp.feature.review.*
+import com.example.chineselearningapp.feature.profile.AvatarPickerScreen
 import com.example.chineselearningapp.feature.profile.ProfileScreen
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -38,18 +41,92 @@ internal fun ProtectedGraph(state: SessionState, actions: SessionActions,
     handwritingFactory: (() -> HandwritingRecognizer)? = null,
     wordbookRepository: com.example.chineselearningapp.domain.repository.PersonalVocabularyRepository? = null,
     reviewRepository: com.example.chineselearningapp.domain.repository.ReviewRepository? = null,
-    roadmapRepository: com.example.chineselearningapp.domain.repository.RoadmapRepository? = null) {
+    roadmapRepository: com.example.chineselearningapp.domain.repository.RoadmapRepository? = null,
+    homeViewModel: HomeViewModel? = null,
+    streakRepository: com.example.chineselearningapp.domain.repository.StreakRepository? = null,
+    levelRepository: com.example.chineselearningapp.domain.repository.LevelRepository? = null,
+    mascotRepository: com.example.chineselearningapp.domain.repository.MascotRepository? = null) {
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val appPreferences = remember(context) { com.example.chineselearningapp.core.datastore.AppPreferences(context) }
+    val currentMascot by (mascotRepository?.current
+        ?: remember(appPreferences) {
+            kotlinx.coroutines.flow.flow {
+                appPreferences.selectedMascotId.collect {
+                    emit(com.example.chineselearningapp.domain.model.MascotCharacter.fromWire(it))
+                }
+            }
+        }).collectAsStateWithLifecycle(initialValue = com.example.chineselearningapp.domain.model.MascotCharacter.TIGER)
+    CompositionLocalProvider(LocalMascot provides currentMascot) {
     val controller = rememberNavController()
     val entry by controller.currentBackStackEntryAsState()
     val destination = Destination.entries.firstOrNull { it.name == entry?.destination?.route }
     val topLevel = destination in mainDestinations
     val playerOpen = entry?.destination?.route == "player"
+    val reviewModel: ReviewViewModel? = reviewRepository?.let { repo ->
+        viewModel(
+            key = "review_${state.account?.id}",
+            factory = viewModelFactory {
+                initializer {
+                    ReviewViewModel(repo, createSavedStateHandle(), checkNotNull(state.account).id, streakRepository = streakRepository)
+                }
+            }
+        )
+    }
+    val roadmapModel: RoadmapViewModel? = roadmapRepository?.let { repo ->
+        viewModel(
+            key = "roadmap_${state.account?.id}",
+            factory = viewModelFactory {
+                initializer {
+                    RoadmapViewModel(repo, createSavedStateHandle(), checkNotNull(state.account).id, handwritingFactory?.invoke(), streakRepository, levelRepository)
+                }
+            }
+        )
+    }
+    val learnedRepo = remember(state.account?.id, wordbookRepository, reviewRepository) {
+        wordbookRepository?.let { repo ->
+            com.example.chineselearningapp.feature.vocabulary.data.DefaultLearnedWordsRepository(
+                repo,
+                reviewRepository
+            )
+        }
+    }
+    val homeState = homeViewModel?.state?.collectAsStateWithLifecycle()?.value
+    val roadmapState = roadmapModel?.state?.collectAsStateWithLifecycle()?.value
+    val reviewState = reviewModel?.state?.collectAsStateWithLifecycle()?.value
+    val learnedWords by (learnedRepo?.observeAll() ?: remember { kotlinx.coroutines.flow.flowOf(emptyList()) })
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val dueReviewCount = reviewState?.dashboard?.due ?: 0
+    val homeBadgeDot = homeState != null && !homeState.isCheckedInToday
+    val reviewSessionOpen = destination == Destination.Review && reviewState?.sessionOpen == true
+    var roadmapInLesson by remember { mutableStateOf(false) }
+    LaunchedEffect(destination) {
+        if (destination != Destination.Learning && destination != Destination.Roadmap) {
+            roadmapInLesson = false
+        }
+        if (destination == Destination.Home || destination == Destination.Review) {
+            reviewModel?.refresh()
+        }
+        if (destination == Destination.Home || destination == Destination.Profile) {
+            homeViewModel?.refresh()
+        }
+        if (destination == Destination.Profile && learnedRepo != null) {
+            runCatching { learnedRepo.refresh() }
+        }
+    }
+    val showBottomBar = topLevel && !playerOpen && !reviewSessionOpen && !roadmapInLesson
     val open: (Destination) -> Unit = { target ->
         if (target in mainDestinations) controller.openMainDestination(target)
         else controller.navigate(target.name) { launchSingleTop = true }
     }
+    var pendingStreakEvent by remember { mutableStateOf<com.example.chineselearningapp.domain.model.StreakIncrementEvent?>(null) }
+    LaunchedEffect(streakRepository) {
+        streakRepository?.incrementEvents?.collect { event ->
+            pendingStreakEvent = event
+        }
+    }
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0f),
-        bottomBar = { if (topLevel) MainBottomBar(destination, open) },
+        bottomBar = { if (showBottomBar) MainBottomBar(destination, open, dueReviewCount, homeBadgeDot) },
         topBar = {
             if (!topLevel && !playerOpen && destination != null && destination != Destination.Roadmap) {
                 TopAppBar(title = { Text(stringResource(destination.title)) }, navigationIcon = {
@@ -60,9 +137,27 @@ internal fun ProtectedGraph(state: SessionState, actions: SessionActions,
         NavHost(controller, startDestination = Destination.Home.name, modifier = Modifier.padding(padding),
             enterTransition = { fadeIn(tween(180)) }, exitTransition = { fadeOut(tween(120)) }) {
             composable(Destination.Home.name) {
-                HomeScreen(state, { open(Destination.Lessons) }, { open(Destination.Learning) },
-                    { open(Destination.Vocabulary) }, { open(Destination.Review) }, { open(Destination.Profile) },
-                    actions.reload)
+                HomeScreen(
+                    state = state,
+                    openLessons = { open(Destination.Lessons) },
+                    openRoadmap = { open(Destination.Learning) },
+                    openVocabulary = { open(Destination.Vocabulary) },
+                    openReview = {
+                        reviewModel?.start()
+                        open(Destination.Review)
+                    },
+                    openProfile = { open(Destination.Profile) },
+                    reload = actions.reload,
+                    homeState = homeState ?: HomeUiState(),
+                    checkInEvents = homeViewModel?.checkInEvents,
+                    onCheckInToday = { homeViewModel?.checkInToday() },
+                    roadmapState = roadmapState,
+                    onOpenNextLesson = { node ->
+                        roadmapModel?.open(node)
+                        open(Destination.Roadmap)
+                    },
+                    reviewDashboard = reviewState?.dashboard,
+                )
             }
             composable(Destination.Lessons.name) {
                 PreviewLessonsScreen(state, { version ->
@@ -92,22 +187,19 @@ internal fun ProtectedGraph(state: SessionState, actions: SessionActions,
                         lessonViewModel::retry, lessonViewModel::persist, lessonViewModel::ink, lessonViewModel::loadMedia)
                 }
             }
-            composable(Destination.Roadmap.name) { backStackEntry ->
-                if (roadmapRepository != null) {
-                    val owner = remember(backStackEntry) { controller.getBackStackEntry(controller.graph.id) }
-                    val model: RoadmapViewModel = viewModel(viewModelStoreOwner = owner,
-                        factory = viewModelFactory { initializer {
-                            RoadmapViewModel(roadmapRepository, createSavedStateHandle(), checkNotNull(state.account).id, handwritingFactory?.invoke())
-                        } })
-                    val roadmap by model.state.collectAsStateWithLifecycle()
-                    LaunchedEffect(roadmap.expired) { if (roadmap.expired) actions.reload() }
-                    VocabularyRoadmapScreen(roadmap, model) { controller.popBackStack() }
+            composable(Destination.Roadmap.name) {
+                if (roadmapModel != null && roadmapState != null) {
+                    LaunchedEffect(roadmapState.expired) { if (roadmapState.expired) actions.reload() }
+                    LaunchedEffect(roadmapState.lesson != null) { roadmapInLesson = roadmapState.lesson != null }
+                    VocabularyRoadmapScreen(roadmapState, roadmapModel, showBack = true, back = { controller.popBackStack() })
                 } else RoadmapEmpty()
             }
             composable(Destination.Learning.name) {
-                LearningScreen({ open(Destination.Lessons) }, { open(Destination.Roadmap) }, {
-                    controller.navigate(DICTIONARY_SEARCH_ROUTE) { launchSingleTop = true }
-                }, { open(Destination.Vocabulary) })
+                if (roadmapModel != null && roadmapState != null) {
+                    LaunchedEffect(roadmapState.expired) { if (roadmapState.expired) actions.reload() }
+                    LaunchedEffect(roadmapState.lesson != null) { roadmapInLesson = roadmapState.lesson != null }
+                    VocabularyRoadmapScreen(roadmapState, roadmapModel, showBack = false)
+                } else RoadmapEmpty()
             }
             composable(DICTIONARY_SEARCH_ROUTE) { backStackEntry ->
                 if (dictionaryRepository != null) {
@@ -121,9 +213,19 @@ internal fun ProtectedGraph(state: SessionState, actions: SessionActions,
                             initializer { HandwritingViewModel(handwritingFactory()) }
                         })
                     LaunchedEffect(search.phase) { if (search.phase == DictionaryPhase.Expired) actions.reload() }
-                    DictionarySearchScreen(search, model::edit, model::retry, model::loadMore, {
-                        controller.navigate(dictionaryDetailRoute(it)) { launchSingleTop = true }
-                    }, { controller.popBackStack() }, handwriting)
+                    DictionarySearchScreen(
+                        state = search,
+                        edit = model::edit,
+                        retry = model::retry,
+                        loadMore = model::loadMore,
+                        open = {
+                            controller.navigate(dictionaryDetailRoute(it)) { launchSingleTop = true }
+                        },
+                        back = { controller.popBackStack() },
+                        handwriting = handwriting,
+                        learnedWordsRepository = learnedRepo,
+                        onSessionExpired = actions.reload
+                    )
                 }
             }
             composable(DICTIONARY_DETAIL_ROUTE, arguments = listOf(navArgument("entryId") { type = NavType.StringType })) { backStackEntry ->
@@ -134,32 +236,31 @@ internal fun ProtectedGraph(state: SessionState, actions: SessionActions,
                         } })
                     val detail by model.state.collectAsStateWithLifecycle()
                     LaunchedEffect(detail.phase) { if (detail.phase == DictionaryPhase.Expired) actions.reload() }
-                    val savedModel: SavedEntryViewModel? = wordbookRepository?.let { repository ->
+                    val savedModel: SavedEntryViewModel? = if (learnedRepo != null || wordbookRepository == null) null else {
                         viewModel(viewModelStoreOwner = backStackEntry, factory = viewModelFactory { initializer {
-                            SavedEntryViewModel(repository, checkNotNull(backStackEntry.arguments?.getString("entryId")))
+                            SavedEntryViewModel(wordbookRepository, checkNotNull(backStackEntry.arguments?.getString("entryId")))
                         } })
                     }
                     val saved = savedModel?.state?.collectAsStateWithLifecycle()?.value
                     LaunchedEffect(saved?.expired) { if (saved?.expired == true) actions.reload() }
-                    DictionaryDetailScreen(detail, model::retry, { controller.popBackStack() }) {
+                    DictionaryDetailScreen(
+                        state = detail,
+                        retry = model::retry,
+                        back = { controller.popBackStack() },
+                        learnedWordsRepository = learnedRepo,
+                        onSessionExpired = actions.reload
+                    ) {
                         if (saved != null) SavedVocabularyAction(saved, savedModel::save, savedModel::refresh)
                     }
                 }
             }
             composable(Destination.Review.name) { backStackEntry ->
-                if (reviewRepository != null) {
-                    // The protected graph owns the attempt, including when Back pops this tab.
-                    // SessionNavigation discards this owner on logout or identity change.
+                if (reviewModel != null && reviewState != null) {
                     val reviewOwner = remember(backStackEntry) { controller.getBackStackEntry(controller.graph.id) }
-                    val model: ReviewViewModel = viewModel(viewModelStoreOwner = reviewOwner,
-                        factory = viewModelFactory { initializer {
-                            ReviewViewModel(reviewRepository, createSavedStateHandle(), checkNotNull(state.account).id)
-                        } })
-                    val review by model.state.collectAsStateWithLifecycle()
-                    LaunchedEffect(review.signedOut) { if (review.signedOut) actions.reload() }
-                    DisposableEffect(backStackEntry, model) {
+                    LaunchedEffect(reviewState.signedOut) { if (reviewState.signedOut) actions.reload() }
+                    DisposableEffect(backStackEntry, reviewModel) {
                         val observer = LifecycleEventObserver { _, event ->
-                            if (event == Lifecycle.Event.ON_RESUME) model.onResume()
+                            if (event == Lifecycle.Event.ON_RESUME) reviewModel.onResume()
                         }
                         backStackEntry.lifecycle.addObserver(observer)
                         onDispose { backStackEntry.lifecycle.removeObserver(observer) }
@@ -168,18 +269,51 @@ internal fun ProtectedGraph(state: SessionState, actions: SessionActions,
                         viewModel(viewModelStoreOwner = reviewOwner, factory = viewModelFactory { initializer {
                             ReviewHandwritingViewModel(handwritingFactory(), createSavedStateHandle(), checkNotNull(state.account).id)
                         } })
-                    ReviewScreen(review, model, ink, onLearnNewWords = { open(Destination.Learning) })
+                    ReviewScreen(reviewState, reviewModel, ink, onLearnNewWords = { open(Destination.Learning) })
                 }
             }
-            composable(Destination.Profile.name) { ProfileScreen(state, actions.logout) }
+            composable(Destination.Profile.name) {
+                ProfileScreen(
+                    state = state,
+                    logout = actions.logout,
+                    openConnectivity = { open(Destination.Connectivity) },
+                    homeState = homeState ?: HomeUiState(),
+                    learnedWordsCount = learnedWords.size,
+                    openAvatarPicker = { controller.navigate("avatar_picker") { launchSingleTop = true } },
+                    syncBeforeLogout = { mascotRepository?.flushPendingSync() ?: true },
+                    forceLogout = actions.forceLogout,
+                    clearLocalUserData = {
+                        mascotRepository?.clearLocal() ?: appPreferences.clearUserPreferences()
+                    },
+                )
+            }
+            composable("avatar_picker") {
+                AvatarPickerScreen(
+                    onBack = { controller.popBackStack() },
+                    onConfirmCharacter = { character ->
+                        if (mascotRepository != null) {
+                            mascotRepository.select(character)
+                        } else {
+                            appPreferences.setSelectedMascotId(character.name)
+                        }
+                    },
+                )
+            }
+            composable(Destination.Connectivity.name) {
+                RoadmapScreen(connectivity, retryConnection)
+            }
             composable(Destination.Vocabulary.name) { backStackEntry ->
-                if (wordbookRepository != null) {
-                    val model: PersonalVocabularyViewModel = viewModel(viewModelStoreOwner = backStackEntry,
-                        factory = viewModelFactory { initializer {
-                            PersonalVocabularyViewModel(wordbookRepository, createSavedStateHandle())
-                        } })
-                    val words by model.state.collectAsStateWithLifecycle()
-                    LaunchedEffect(words.expired) { if (words.expired) actions.reload() }
+                if (learnedRepo != null) {
+                    val model: VocabularyViewModel = viewModel(
+                        viewModelStoreOwner = backStackEntry,
+                        factory = viewModelFactory {
+                            initializer {
+                                VocabularyViewModel(learnedRepo, createSavedStateHandle())
+                            }
+                        }
+                    )
+                    val vocabState by model.state.collectAsStateWithLifecycle()
+                    LaunchedEffect(vocabState.expired) { if (vocabState.expired) actions.reload() }
                     DisposableEffect(backStackEntry, model) {
                         val observer = LifecycleEventObserver { _, event ->
                             if (event == Lifecycle.Event.ON_RESUME) model.refresh()
@@ -187,12 +321,24 @@ internal fun ProtectedGraph(state: SessionState, actions: SessionActions,
                         backStackEntry.lifecycle.addObserver(observer)
                         onDispose { backStackEntry.lifecycle.removeObserver(observer) }
                     }
-                    MyVocabularyScreen(words, model::edit, model::refresh, model::more,
-                        { controller.navigate(dictionaryDetailRoute(it)) },
-                        { controller.navigate(DICTIONARY_SEARCH_ROUTE) { launchSingleTop = true } },
-                        model::askRemove, model::cancelRemove, model::confirmRemove)
+                    VocabularyScreen(
+                        state = vocabState,
+                        onQueryChange = model::onQueryChange,
+                        onFilterChange = model::onFilterChange,
+                        onSortChange = model::onSortChange,
+                        onClearFilters = model::clearFilters,
+                        onRefresh = model::refresh,
+                        onOpenWord = { controller.navigate(dictionaryDetailRoute(it)) { launchSingleTop = true } },
+                        onOpenDictionary = { controller.navigate(DICTIONARY_SEARCH_ROUTE) { launchSingleTop = true } }
+                    )
                 }
             }
         }
+    }
+    StreakIncrementOverlay(
+        event = pendingStreakEvent,
+        onDismiss = { pendingStreakEvent = null },
+    )
+    }
     }
 }

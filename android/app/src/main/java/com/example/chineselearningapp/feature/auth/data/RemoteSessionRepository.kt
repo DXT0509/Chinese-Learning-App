@@ -52,15 +52,34 @@ class RemoteSessionRepository @Inject constructor(private val api: SessionApi, p
         }
     }
     override suspend fun account(): Account? {
-        return try { authorized { api.me(it) }.let { Account(it.id, it.email, it.displayName.orEmpty()) } }
+        return try { authorized { api.me(it) }.toAccount() }
         catch (_: SessionExpired) { null }
     }
+    override suspend fun updateMascot(character: String): Account {
+        return authorized { api.updateMascot(it, MascotUpdateDto(character)) }.toAccount()
+    }
+    private fun AccountDto.toAccount() = Account(
+        id = id,
+        email = email,
+        displayName = displayName.orEmpty(),
+        createdAt = createdAt,
+        mascotCharacter = mascotCharacter ?: "TIGER",
+    )
     override suspend fun logout() = withContext(Dispatchers.IO) {
         mutex.withLock {
             val current = load()
             if (current != null) {
                 try { api.logout(RefreshDto(current.refresh)) }
                 catch (error: HttpException) { if (error.code() != 401) throw error }
+            }
+            save(null)
+        }
+    }
+    override suspend fun forceLogout() = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val current = load()
+            if (current != null) {
+                runCatching { api.logout(RefreshDto(current.refresh)) }
             }
             save(null)
         }

@@ -32,7 +32,7 @@ class MainNavigationTest {
         compose.onNodeWithTag("tab_Home").assertIsSelected()
         compose.onNodeWithTag("profile_logout").assertDoesNotExist()
         compose.onNodeWithText("Đăng xuất").assertDoesNotExist()
-        listOf("Learning", "Review", "Profile", "Home", "Review").forEach { tab ->
+        listOf("Learning", "Vocabulary", "Review", "Profile", "Home", "Review").forEach { tab ->
             compose.onNodeWithTag("tab_$tab").performClick().assertIsSelected()
         }
         restoration.emulateSavedInstanceStateRestore()
@@ -41,10 +41,15 @@ class MainNavigationTest {
         back()
         compose.onNodeWithTag("tab_Home").assertIsSelected()
         compose.onNodeWithTag("tab_Learning").performClick()
-        compose.onNodeWithText("Khám phá bài học xem trước").performScrollTo().performClick()
+        compose.onNodeWithText("Tra từ điển").assertDoesNotExist()
+        compose.onNodeWithText("Từ vựng của tôi").assertDoesNotExist()
+        compose.onNodeWithText("Khám phá bài học xem trước").assertDoesNotExist()
+        compose.onNodeWithText("Quay lại").assertDoesNotExist()
+        compose.onNodeWithTag("tab_Profile").performClick()
+        compose.onNodeWithText("Kết nối máy chủ").performScrollTo().performClick()
         compose.onNodeWithTag("main_navigation").assertDoesNotExist()
         back()
-        compose.onNodeWithTag("tab_Learning").assertIsSelected()
+        compose.onNodeWithTag("tab_Profile").assertIsSelected()
     }
 
     @Test fun confirmationCanCancelAndRestoreAndLogoutDiscardsProtectedHistory() {

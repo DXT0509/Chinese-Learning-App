@@ -13,6 +13,8 @@ import com.example.chineselearningapp.domain.model.RoadmapExample
 internal fun SpeakingScreen(
     sentence: RoadmapExample?,
     fallbackTarget: String,
+    fallbackMeaning: String = "",
+    fallbackPinyin: String = "",
     state: LessonState = LessonState(),
     enabled: Boolean = true,
     result: (List<String>, Int) -> Unit = { _, _ -> },
@@ -26,15 +28,17 @@ internal fun SpeakingScreen(
     onResumeLesson: () -> Unit = {},
     status: @Composable () -> Unit = {}
 ) {
-    val target = sentence?.simplified ?: fallbackTarget
-    val meaning = sentence?.vietnamese.orEmpty()
-    val pinyin = sentence?.pinyin.orEmpty()
+    val isWordTarget = sentence == null || sentence.simplified.length == 1
+    val target = if (isWordTarget) fallbackTarget else (sentence?.simplified ?: fallbackTarget)
+    val meaning = if (isWordTarget && fallbackMeaning.isNotBlank()) fallbackMeaning else (sentence?.vietnamese ?: fallbackMeaning)
+    val pinyin = if (isWordTarget && fallbackPinyin.isNotBlank()) fallbackPinyin else (sentence?.pinyin ?: fallbackPinyin)
+    val mode = if (isWordTarget) PronunciationMode.WORD else PronunciationMode.SENTENCE
 
     PronunciationScreen(
         target = target,
         meaning = meaning,
         pinyin = pinyin,
-        mode = PronunciationMode.SENTENCE,
+        mode = mode,
         state = state,
         enabled = enabled,
         result = result,

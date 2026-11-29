@@ -288,19 +288,43 @@ internal fun RoadmapLessonFlow(server: RoadmapState, model: RoadmapViewModel, le
                     onAnswerChecked = { isCorrect ->
                         lesson.recordAnswer(isCorrect)
                         if (selectPending("QUIZ")) {
-                            model.choice(if (isCorrect) 0 else 1)
+                            val quizActivity = content.activities.firstOrNull { it.kind == "QUIZ" }
+                            val targetIndex = if (quizActivity != null && quizActivity.options.isNotEmpty()) {
+                                val matchIdx = quizActivity.options.indexOfFirst { opt ->
+                                    opt == word.simplified || opt == word.pinyin || opt in word.meanings ||
+                                        word.meanings.any { opt.contains(it, ignoreCase = true) }
+                                }
+                                if (matchIdx >= 0) {
+                                    if (isCorrect) matchIdx else (matchIdx + 1) % quizActivity.options.size
+                                } else {
+                                    if (isCorrect) 0 else 1
+                                }
+                            } else {
+                                if (isCorrect) 0 else 1
+                            }
+                            model.choice(targetIndex)
                         }
                     },
                     onContinue = {
                         if (localQIndex < questionCount - 1) {
                             localQIndex++
                             if (selectPending("QUIZ")) {
-                                model.choice(0)
+                                val quizActivity = content.activities.firstOrNull { it.kind == "QUIZ" }
+                                val matchIdx = quizActivity?.options?.indexOfFirst { opt ->
+                                    opt == word.simplified || opt == word.pinyin || opt in word.meanings ||
+                                        word.meanings.any { opt.contains(it, ignoreCase = true) }
+                                }?.takeIf { it >= 0 } ?: 0
+                                model.choice(matchIdx)
                             }
                         } else {
                             if (state.waiting) lesson.releaseWait()
                             if (selectPending("QUIZ")) {
-                                model.choice(0)
+                                val quizActivity = content.activities.firstOrNull { it.kind == "QUIZ" }
+                                val matchIdx = quizActivity?.options?.indexOfFirst { opt ->
+                                    opt == word.simplified || opt == word.pinyin || opt in word.meanings ||
+                                        word.meanings.any { opt.contains(it, ignoreCase = true) }
+                                }?.takeIf { it >= 0 } ?: 0
+                                model.choice(matchIdx)
                             }
                             lesson.next()
                         }
@@ -320,26 +344,54 @@ internal fun RoadmapLessonFlow(server: RoadmapState, model: RoadmapViewModel, le
                     status = status
                 )
             }
-            LessonStep.Translation -> TranslationScreen(sentence, state, lesson, enabled, model::recognizeCharacter, ::next, ::back)
-            LessonStep.Speaking -> SpeakingScreen(
+            LessonStep.Translation -> TranslationScreen(
                 sentence = sentence,
-                fallbackTarget = word.simplified,
                 state = state,
+                model = lesson,
                 enabled = enabled,
-                result = { candidates, duration -> lesson.speechResult(candidates, duration, sentence?.simplified ?: word.simplified) },
-                next = ::submitSpeech,
+                recognize = model::recognizeCharacter,
+                next = ::next,
                 back = ::back,
-                onSkip = ::skipSpeech,
-                progress = 8f / 9f,
+                progress = 7f / 9f,
                 onKnownWord = { model.markWordKnown() },
                 onLeaveLesson = { model.leaveLesson() },
                 onPauseLesson = { lesson.pause() },
                 onResumeLesson = { lesson.resume() },
+                recognizeCandidates = model::recognizeCharacters,
                 status = status
             )
+            LessonStep.Speaking -> {
+                val speakingTarget = if (sentence == null || sentence.simplified.length == 1) word.simplified else sentence.simplified
+                SpeakingScreen(
+                    sentence = sentence,
+                    fallbackTarget = word.simplified,
+                    fallbackMeaning = shortenMeaning(word.meanings),
+                    fallbackPinyin = word.pinyin,
+                    state = state,
+                    enabled = enabled,
+                    result = { candidates, duration -> lesson.speechResult(candidates, duration, speakingTarget) },
+                    next = ::submitSpeech,
+                    back = ::back,
+                    onSkip = ::skipSpeech,
+                    progress = 8f / 9f,
+                    onKnownWord = { model.markWordKnown() },
+                    onLeaveLesson = { model.leaveLesson() },
+                    onPauseLesson = { lesson.pause() },
+                    onResumeLesson = { lesson.resume() },
+                    status = status
+                )
+            }
             LessonStep.Summary -> LessonSummaryScreen(state, server.completion, enabled, server.ready, ::back,
                 model::complete, {
-                    if (server.wordIndex < content.words.lastIndex) { lesson.nextWord(); model.word(server.wordIndex + 1) } else model.continuePath()
+                    if (server.wordIndex < content.words.lastIndex) {
+                        lesson.nextWord()
+                        model.word(server.wordIndex + 1)
+                    } else {
+                        if (server.completion == null && server.ready) {
+                            model.complete()
+                        }
+                        model.continuePath()
+                    }
                 }, {
                     val missing = content.activities.firstOrNull { (server.accepted[it.id]?.size ?: 0) < it.repetitions }
                     val target = when (missing?.kind) {

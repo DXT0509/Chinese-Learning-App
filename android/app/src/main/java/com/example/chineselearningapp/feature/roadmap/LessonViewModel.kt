@@ -262,6 +262,46 @@ class LessonViewModel(
         update { it.copy(translation = it.translation + character, translationSlot = it.translationSlot + 1, feedback = null) }
         clearTranslationInk()
     }
+    fun deleteLastCharacter() {
+        val current = state.value.translation
+        if (current.isNotEmpty()) {
+            val codePoints = current.codePoints().toArray()
+            val newTrans = codePoints.dropLast(1).joinToString("") { String(Character.toChars(it)) }
+            update { it.copy(translation = newTrans, translationSlot = (it.translationSlot - 1).coerceAtLeast(0), feedback = null) }
+            clearTranslationInk()
+        }
+    }
+    fun replaceLastCharacter(character: String) {
+        val current = state.value.translation
+        if (current.isNotEmpty()) {
+            val codePoints = current.codePoints().toArray()
+            val newTrans = codePoints.dropLast(1).joinToString("") { String(Character.toChars(it)) } + character
+            update { it.copy(translation = newTrans, feedback = null) }
+            clearTranslationInk()
+        } else {
+            appendCharacter(character)
+        }
+    }
+    fun setCharacterAt(index: Int, character: String) {
+        val current = state.value.translation
+        val chars = current.codePoints().toArray().map { String(Character.toChars(it)) }.toMutableList()
+        if (index in chars.indices) {
+            chars[index] = character
+            update { it.copy(translation = chars.joinToString(""), feedback = null) }
+            clearTranslationInk()
+        } else if (index >= chars.size) {
+            appendCharacter(character)
+        }
+    }
+    fun deleteCharacterAt(index: Int) {
+        val current = state.value.translation
+        val chars = current.codePoints().toArray().map { String(Character.toChars(it)) }.toMutableList()
+        if (index in chars.indices) {
+            chars.removeAt(index)
+            update { it.copy(translation = chars.joinToString(""), translationSlot = (it.translationSlot - 1).coerceAtLeast(0), feedback = null) }
+            clearTranslationInk()
+        }
+    }
     fun addTranslationStroke(stroke: HandwritingStroke?) {
         if (stroke == null || !stroke.isValid || state.value.translationInk.sumOf { it.points.size } + stroke.points.size > 3000) return
         setTranslationInk(state.value.translationInk + stroke)
@@ -275,8 +315,7 @@ class LessonViewModel(
     fun speechResult(candidates: List<String>, durationMs: Int, target: String) {
         if (durationMs < 1000 || state.value.feedback == true) return
         val topCandidates = candidates.take(3)
-        val normalizedTarget = normalize(target)
-        val isCorrect = topCandidates.any { normalize(it) == normalizedTarget }
+        val isCorrect = topCandidates.any { matchesSpeechTarget(it, target) }
         val recognizedText = topCandidates.firstOrNull().orEmpty()
         update {
             it.copy(
@@ -310,6 +349,13 @@ internal fun normalize(s: String): String = s.trim().lowercase(Locale.ROOT)
     .replace(Regex("[.,!?;:\"'，。！？“”‘’、；：\\p{P}]"), "")
     .replace(Regex("\\s+"), " ")
     .trim()
+
+internal fun matchesSpeechTarget(candidate: String, target: String): Boolean {
+    val normCandidate = normalize(candidate)
+    val normTarget = normalize(target)
+    if (normCandidate == normTarget) return true
+    return matchesPronunciationTarget(candidate, target)
+}
 
 internal fun normalizeChinese(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFKC)
     .filter { it.isLetterOrDigit() }.lowercase(Locale.ROOT)

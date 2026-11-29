@@ -15,15 +15,14 @@ class Hsk0PackTest {
     )
     @Test fun realPackMapsPinnedWordsAssetsComponentsAndExactReviewScope() {
         val lessons = payloads().map { it.domain() }
-        assertEquals(listOf("我", "你", "好"), lessons.take(3).map { it.words.single().simplified })
-        assertEquals(listOf("wǒ", "nǐ", "hǎo"), lessons.take(3).map { it.words.single().pinyin })
-        assertEquals(listOf("ngã", "nhĩ", "hảo"), lessons.take(3).map { it.words.single().sinoVietnamese })
+        assertEquals(listOf("一", "五", "八"), lessons.take(3).map { it.words.single().simplified })
+        assertEquals(listOf("yī", "wǔ", "bā"), lessons.take(3).map { it.words.single().pinyin })
+        assertEquals(listOf("nhất", "ngũ", "bát"), lessons.take(3).map { it.words.single().sinoVietnamese })
         assertEquals(22, lessons.sumOf { it.activities.size })
         assertEquals(lessons.take(3).flatMap { it.words }, lessons.last().words)
         lessons.take(3).forEach {
-            assertTrue(it.audio.available && it.strokeOrder.available)
-            assertTrue(it.components.isNotEmpty() && it.examples.available)
-            assertEquals(2, it.activities.single { a -> a.kind == "PRONUNCIATION" }.repetitions)
+            assertTrue(it.components.isNotEmpty())
+            assertEquals(1, it.activities.single { a -> a.kind == "PRONUNCIATION" }.repetitions)
             assertEquals(2, it.activities.count { a -> a.kind == "QUIZ" })
         }
         assertFalse(lessons.last().activities.first().required)

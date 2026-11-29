@@ -18,6 +18,7 @@ data class ReviewInkState(val attempt: String = "", val slots: List<CharacterInk
     val capacityReached: Boolean = false) {
     val word: String get() = if (slots.isNotEmpty() && slots.all { it.selected != null && it.selected in it.candidates && it.strokes.isNotEmpty() })
         slots.joinToString("") { checkNotNull(it.selected) } else ""
+    val allSlotsDrawn: Boolean get() = slots.isNotEmpty() && slots.all { it.strokes.isNotEmpty() }
 }
 
 /** Separate flow keeps drawing/recognition updates outside the review screen state. */
@@ -129,6 +130,55 @@ class ReviewHandwritingViewModel(private val recognizer: HandwritingRecognizer,
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { if (ticket == generation) mutable.value = state.value.copy(phase = HandwritingPhase.RecognitionError) }
+        }
+    }
+    fun recognizeAndSubmit(onReady: (String, ReviewInkEvidence) -> Unit) {
+        val current = state.value
+        if (!prepared || current.drawing || current.phase == HandwritingPhase.Recognizing) return
+        if (!current.allSlotsDrawn) {
+            mutable.value = current.copy(phase = HandwritingPhase.Empty)
+            return
+        }
+        cancel()
+        val ticket = generation
+        mutable.value = current.copy(phase = HandwritingPhase.Recognizing)
+        operation = viewModelScope.launch {
+            try {
+                val updatedSlots = current.slots.map { slot ->
+                    val candidates = if (slot.candidates.isNotEmpty()) {
+                        slot.candidates
+                    } else {
+                        handwritingCandidates(recognizer.recognize(slot.strokes))
+                            .filter { it.codePointCount(0, it.length) == 1 }
+                    }
+                    val selected = slot.selected?.takeIf { it in candidates } ?: candidates.firstOrNull()
+                    slot.copy(candidates = candidates, selected = selected)
+                }
+                ensureActive()
+                if (ticket != generation) return@launch
+                if (updatedSlots.any { it.selected == null }) {
+                    mutable.value = state.value.copy(slots = updatedSlots, phase = HandwritingPhase.Empty)
+                    return@launch
+                }
+                val nextState = state.value.copy(slots = updatedSlots, phase = HandwritingPhase.Ready)
+                mutable.value = nextState
+                persist()
+                val word = updatedSlots.joinToString("") { checkNotNull(it.selected) }
+                val evidence = ReviewInkEvidence(
+                    characters = updatedSlots.map { slot ->
+                        ReviewInkCharacter(
+                            slot.strokes.map { stroke -> stroke.points.map { ReviewInkPoint(it.x, it.y, it.timeMillis) } },
+                            slot.candidates,
+                            checkNotNull(slot.selected)
+                        )
+                    }
+                )
+                onReady(word, evidence)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (ticket == generation) mutable.value = state.value.copy(phase = HandwritingPhase.RecognitionError)
+            }
         }
     }
     override fun onCleared() { cancel(); recognizer.close() }
