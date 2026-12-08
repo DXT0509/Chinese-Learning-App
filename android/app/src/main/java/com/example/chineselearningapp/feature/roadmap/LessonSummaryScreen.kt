@@ -372,7 +372,7 @@ internal fun LessonSummaryScreen(
  * Sunburst rays rotating 360° every 20s behind the mascot.
  */
 @Composable
-private fun SunburstBackground(modifier: Modifier = Modifier) {
+internal fun SunburstBackground(modifier: Modifier = Modifier) {
     val sunburstTransition = rememberInfiniteTransition(label = "SunburstSpin")
     val rotation by sunburstTransition.animateFloat(
         initialValue = 0f,
@@ -448,7 +448,7 @@ private val ConfettiSpecs = listOf(
 )
 
 @Composable
-private fun ConfettiRain(modifier: Modifier = Modifier) {
+internal fun ConfettiRain(modifier: Modifier = Modifier) {
     val confettiTransition = rememberInfiniteTransition(label = "ConfettiLoop")
     val animTime by confettiTransition.animateFloat(
         initialValue = 0f,
@@ -488,10 +488,11 @@ private fun ConfettiRain(modifier: Modifier = Modifier) {
  * Gold header ribbon: gradient #ffd54a -> #f5a623, bottom shadow 4dp #c47a1a.
  */
 @Composable
-private fun SummaryRibbon(
+internal fun SummaryRibbon(
     scale: Float,
     offsetY: Float,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    title: String = "Hoàn thành!",
 ) {
     Box(
         modifier = modifier
@@ -521,7 +522,7 @@ private fun SummaryRibbon(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "Hoàn thành!",
+                text = title,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Medium,
                 color = Color(0xFF5A3300)
@@ -534,7 +535,7 @@ private fun SummaryRibbon(
  * Row of 3 rating stars: Center star 50dp, side stars 40dp tilted +-12°.
  */
 @Composable
-private fun StarRatingRow(
+internal fun StarRatingRow(
     starCount: Int,
     star1Scale: Float,
     star1Rot: Float,
@@ -621,7 +622,7 @@ private fun StarCanvas(
  * Three wooden signs hanging from a horizontal rope.
  */
 @Composable
-private fun HangingWoodenSignsRow(
+internal fun HangingWoodenSignsRow(
     sign1Drop: Float,
     sign2Drop: Float,
     sign3Drop: Float,
@@ -631,7 +632,16 @@ private fun HangingWoodenSignsRow(
     timeString: String,
     accuracyString: String,
     scoreString: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    sign1Label: String = "Thời gian",
+    sign2Label: String = "Chính xác",
+    sign3Label: String = "Câu đúng",
+    sign1Value: String = timeString,
+    sign2Value: String = accuracyString,
+    sign3Value: String = scoreString,
+    sign1Kind: SignIconKind = SignIconKind.Clock,
+    sign2Kind: SignIconKind = SignIconKind.Bullseye,
+    sign3Kind: SignIconKind = SignIconKind.Check,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -667,38 +677,35 @@ private fun HangingWoodenSignsRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Sign 1: Clock / Time
             HangingWoodenSign(
                 dropOffsetY = sign1Drop,
                 swayAngle = sway1,
-                iconKind = SignIconKind.Clock,
-                value = timeString,
-                label = "Thời gian",
+                iconKind = sign1Kind,
+                value = sign1Value,
+                label = sign1Label,
                 modifier = Modifier.weight(1f)
             )
-            // Sign 2: Target / Accuracy
             HangingWoodenSign(
                 dropOffsetY = sign2Drop,
                 swayAngle = sway2,
-                iconKind = SignIconKind.Bullseye,
-                value = accuracyString,
-                label = "Chính xác",
+                iconKind = sign2Kind,
+                value = sign2Value,
+                label = sign2Label,
                 modifier = Modifier.weight(1f)
             )
-            // Sign 3: Check / Correct
             HangingWoodenSign(
                 dropOffsetY = sign3Drop,
                 swayAngle = sway3,
-                iconKind = SignIconKind.Check,
-                value = scoreString,
-                label = "Câu đúng",
+                iconKind = sign3Kind,
+                value = sign3Value,
+                label = sign3Label,
                 modifier = Modifier.weight(1f)
             )
         }
     }
 }
 
-private enum class SignIconKind { Clock, Bullseye, Check }
+internal enum class SignIconKind { Clock, Bullseye, Check }
 
 @Composable
 private fun HangingWoodenSign(
@@ -842,14 +849,15 @@ private fun SignVectorIcon(kind: SignIconKind) {
  * XP Card: gradient white -> #fff7dc, border 3dp #f5a623, bo 18dp, bottom shadow 5dp #c47a1a.
  */
 @Composable
-private fun XpCard(
+internal fun XpCard(
     xp: Int,
     mistakeCount: Int,
     alpha: Float,
     offsetY: Float,
     glowAlpha: Float,
     shineProgress: Float,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isReplay: Boolean = false
 ) {
     Box(
         modifier = modifier
@@ -908,36 +916,45 @@ private fun XpCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Text(
-                text = "KINH NGHIỆM NHẬN ĐƯỢC",
-                fontSize = 11.sp,
-                letterSpacing = 0.08.em,
-                fontWeight = FontWeight.Medium,
-                color = Color(0xFF8A5A2B)
-            )
-            Spacer(Modifier.height(3.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                LightningIcon(modifier = Modifier.size(22.dp, 28.dp))
+            if (isReplay) {
                 Text(
-                    text = "+$xp XP",
-                    fontSize = 34.sp,
+                    text = "Luyện lại: không cộng XP",
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
-                    color = Color(0xFFC47A1A)
+                    color = MeaningLabel
+                )
+            } else {
+                Text(
+                    text = "KINH NGHIỆM NHẬN ĐƯỢC",
+                    fontSize = 11.sp,
+                    letterSpacing = 0.08.em,
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFF8A5A2B)
+                )
+                Spacer(Modifier.height(3.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LightningIcon(modifier = Modifier.size(22.dp, 28.dp))
+                    Text(
+                        text = "+$xp XP",
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFFC47A1A)
+                    )
+                }
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = if (mistakeCount > 0) {
+                        "$mistakeCount lỗi sai · −${mistakeCount * 10}% XP"
+                    } else {
+                        "Hoàn hảo! Nhận đủ XP"
+                    },
+                    fontSize = 11.sp,
+                    color = Color(0xFF8A5A2B)
                 )
             }
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = if (mistakeCount > 0) {
-                    "$mistakeCount lỗi sai · −${mistakeCount * 10}% XP"
-                } else {
-                    "Hoàn hảo! Nhận đủ XP"
-                },
-                fontSize = 11.sp,
-                color = Color(0xFF8A5A2B)
-            )
         }
     }
 }
@@ -964,7 +981,7 @@ private fun LightningIcon(modifier: Modifier = Modifier) {
  * Primary 3D CTA Button: height 52dp, radius 16dp, bottom shadow 5dp #0f5533, translateY 4dp on press.
  */
 @Composable
-private fun SummaryCtaButton(
+internal fun SummaryCtaButton(
     text: String,
     onClick: () -> Unit,
     enabled: Boolean,

@@ -22,6 +22,16 @@ class Settings(BaseSettings):
     allow_ai_approved_vocabulary: bool = False
     allow_local_codex_reviewed_vocabulary: bool = False
     content_storage_dir: Path = Path(__file__).resolve().parents[2] / ".content-storage"
+    speech_engine: Literal["zipformer", "sensevoice", "whisper"] = "zipformer"
+    speech_zipformer_repo: str = (
+        "csukuangfj/sherpa-onnx-streaming-zipformer-multi-zh-hans-int8-2023-12-13"
+    )
+    speech_sensevoice_repo: str = (
+        "csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17"
+    )
+    speech_model_size: str = "small"
+    speech_device: str = "cpu"
+    speech_compute_type: str = "int8"
 
     @model_validator(mode="after")
     def local_review_is_development_only(self):

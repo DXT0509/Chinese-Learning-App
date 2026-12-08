@@ -7,6 +7,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
@@ -18,6 +20,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -25,12 +28,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -49,6 +56,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -61,6 +69,7 @@ import com.example.chineselearningapp.R
 import com.example.chineselearningapp.core.datastore.AppPreferences
 import com.example.chineselearningapp.core.designsystem.*
 import com.example.chineselearningapp.domain.repository.*
+import com.example.chineselearningapp.domain.vocabulary.LearnedWord
 import com.example.chineselearningapp.feature.dictionary.handwriting.HandwritingPhase
 import com.example.chineselearningapp.feature.roadmap.ConfettiOverlay
 import com.example.chineselearningapp.feature.roadmap.LessonPrimary3DButton
@@ -70,12 +79,19 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReviewScreen(
     state: ReviewUiState,
     model: ReviewViewModel,
     ink: ReviewHandwritingViewModel? = null,
-    onLearnNewWords: () -> Unit = {}
+    onLearnNewWords: () -> Unit = {},
+    learnedWords: List<LearnedWord> = emptyList(),
+    onOpenVocabularyLevel: (Int) -> Unit = {},
+    onRefresh: () -> Unit = model::refresh,
+    freePracticeModel: FreePracticeViewModel? = null,
+    freePracticeState: FreePracticeUiState? = null,
+    onOpenWord: (String) -> Unit = {}
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val latest by rememberUpdatedState(state)
@@ -94,54 +110,85 @@ fun ReviewScreen(
         }
     }
 
-    if (!state.sessionOpen) {
+    if (freePracticeState?.sessionOpen == true && freePracticeModel != null) {
+        FreePracticeSessionScreen(
+            state = freePracticeState,
+            model = freePracticeModel,
+            onOpenWord = onOpenWord
+        )
+    } else if (!state.sessionOpen) {
         // ==========================================
         // MÀN HÌNH ÔN TẬP TỔNG QUAN (TAB ÔN TẬP)
         // ==========================================
-        val daily = state.dashboard?.dailyReview
-        val activeMins = (daily?.activeSeconds ?: state.activeSeconds) / 60
-        val targetMins = (daily?.targetSeconds ?: 1200) / 60
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Surface0)
-                .statusBarsPadding()
-                .pointerInput(model) { awaitPointerEventScope { while (true) { awaitPointerEvent(); model.interaction() } } }
-                .imePadding()
-                .padding(horizontal = SpaceLG, vertical = SpaceMD),
-            verticalArrangement = Arrangement.spacedBy(SpaceMD)
-        ) {
-            Text(
-                text = stringResource(R.string.review),
-                style = FontTitle,
-                color = TextPrimary
-            )
-
-            TodayRow(
-                activeMinutes = activeMins,
-                targetMinutes = targetMins
-            )
-
-            state.error?.let { error ->
-                ErrorCard(error = error, onRetry = model::retry, onRestart = model::restart, loading = state.loading)
-            }
-
-            if (state.loading) {
-                AppProgressBar(progress = 0.6f)
-            }
-
-            Column(
+        val bgGradient = Brush.verticalGradient(
+            colors = listOf(ScreenGradientTop, ScreenGradientMid, Color.White)
+        )
+        Box(modifier = Modifier.fillMaxSize()) {
+            PullToRefreshBox(
+                isRefreshing = state.loading,
+                onRefresh = onRefresh,
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(SpaceXL)
+                    .fillMaxSize()
+                    .background(bgGradient)
+                    .statusBarsPadding()
+                    .pointerInput(model) { awaitPointerEventScope { while (true) { awaitPointerEvent(); model.interaction() } } }
+                    .imePadding()
             ) {
-                ReviewOverviewContent(
-                    state = state,
-                    model = model,
-                    onLearnNewWords = onLearnNewWords
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val showHint = maxHeight >= 560.dp
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Text(
+                            text = "Ôn tập",
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = "Ôn đều mỗi ngày để nhớ lâu hơn",
+                            fontSize = 12.sp,
+                            color = MeaningLabel
+                        )
+
+                        state.error?.let { error ->
+                            Spacer(Modifier.height(10.dp))
+                            ErrorCard(error = error, onRetry = model::retry, onRestart = model::restart, loading = state.loading)
+                        }
+
+                        ReviewOverviewContent(
+                            state = state,
+                            model = model,
+                            learnedWords = learnedWords,
+                            onOpenVocabularyLevel = onOpenVocabularyLevel,
+                            showHint = showHint,
+                            onOpenFreePractice = if (freePracticeModel != null) {
+                                { freePracticeModel.openSheet() }
+                            } else null
+                        )
+                    }
+                }
+            }
+
+            if (freePracticeState?.sheetOpen == true && freePracticeModel != null) {
+                val canStartOfficial = !state.loading && (model.hasAttempt() || state.targets.isNotEmpty() || (state.dashboard?.due ?: 0) > 0)
+                FreePracticeSheet(
+                    filter = freePracticeState.filter,
+                    poolResult = freePracticeState.poolResult,
+                    onCountChange = freePracticeModel::updateCountOption,
+                    onWordFilterChange = freePracticeModel::updateWordFilter,
+                    onModeChange = freePracticeModel::updateMode,
+                    onStart = freePracticeModel::startSession,
+                    onStartOfficialReview = {
+                        freePracticeModel.closeSheet()
+                        if (canStartOfficial) {
+                            if (model.hasAttempt()) model.resume() else model.start()
+                        }
+                    },
+                    onDismiss = freePracticeModel::closeSheet
                 )
             }
         }
@@ -158,56 +205,649 @@ fun ReviewScreen(
 }
 
 @Composable
-private fun ColumnScope.ReviewOverviewContent(
+private fun ReviewOverviewContent(
     state: ReviewUiState,
     model: ReviewViewModel,
-    onLearnNewWords: () -> Unit
+    learnedWords: List<LearnedWord>,
+    onOpenVocabularyLevel: (Int) -> Unit,
+    showHint: Boolean,
+    onOpenFreePractice: (() -> Unit)? = null
 ) {
     val dashboard = state.dashboard
-    val dueCount = dashboard?.due ?: state.targets.count { it.due }
-    val availableCount = dashboard?.available ?: state.targets.size
-    val laterCount = (availableCount - dueCount).coerceAtLeast(0)
-    val estimatedMinutes = maxOf(1, (dueCount * 1.5).toInt())
+    val dueCount = dashboard?.due
+        ?: if (learnedWords.isNotEmpty()) learnedWords.count { it.isDue } else state.targets.count { it.due }
+    val countsByLevel = remember(dashboard?.masteryDistribution, learnedWords) {
+        dashboard?.masteryDistribution?.associate { it.level to it.count }
+            ?: learnedWords.groupingBy { it.level.coerceIn(0, 5) }.eachCount()
+    }
+    val hasAttempt = model.hasAttempt()
+    val canStart = !state.loading && (hasAttempt || state.targets.isNotEmpty() || dueCount > 0)
+    val hasLearnedWords = learnedWords.isNotEmpty()
 
-    HeroCard(
+    Spacer(Modifier.height(14.dp))
+
+    ReviewHeroCard(
         dueCount = dueCount,
-        estimatedMinutes = estimatedMinutes,
-        laterCount = laterCount
+        canStart = canStart,
+        onStartReview = { if (hasAttempt) model.resume() else model.start() },
+        showFreePracticeButton = hasLearnedWords && dueCount == 0 && onOpenFreePractice != null,
+        onOpenFreePractice = onOpenFreePractice ?: {}
     )
 
-    PrimaryButton(
-        text = if (model.hasAttempt()) "Tiếp tục ôn tập" else "Ôn tập ngay",
-        onClick = { if (model.hasAttempt()) model.resume() else model.start() },
-        enabled = !state.loading && (model.hasAttempt() || state.targets.isNotEmpty() || dueCount > 0),
-        loading = state.loading
+    Spacer(Modifier.height(14.dp))
+
+    MasteryCard(
+        countsByLevel = countsByLevel,
+        onSelectLevel = onOpenVocabularyLevel
     )
 
-    SecondaryButton(
-        text = "Học từ mới",
-        onClick = onLearnNewWords,
-        enabled = !state.loading
-    )
-
-    SectionLabel("MỨC ĐỘ THÀNH THẠO")
-
-    MasteryList(distribution = dashboard?.masteryDistribution)
+    if (hasLearnedWords && dueCount > 0 && onOpenFreePractice != null) {
+        Spacer(Modifier.height(12.dp))
+        FreePracticeRow(
+            dueCount = dueCount,
+            onClick = onOpenFreePractice
+        )
+    }
 
     if (state.exclusions.isNotEmpty()) {
+        Spacer(Modifier.height(8.dp))
         Text(
             text = stringResource(R.string.srs_excluded),
             style = FontCaption.copy(color = TextMuted)
         )
     }
 
-    TextButton(
-        onClick = model::refresh,
-        enabled = !state.loading,
-        modifier = Modifier.align(Alignment.CenterHorizontally)
+    if (showHint) {
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = "Chạm vào một cột để xem các từ ở mức đó",
+            fontSize = 11.sp,
+            color = SubtleMutedText,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun ReviewHeroCard(
+    dueCount: Int,
+    canStart: Boolean,
+    onStartReview: () -> Unit,
+    showFreePracticeButton: Boolean = false,
+    onOpenFreePractice: () -> Unit = {}
+) {
+    val cardShape = RoundedCornerShape(22.dp)
+    if (dueCount > 0) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 5.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .offset(y = 5.dp)
+                    .background(PrimaryShadow, cardShape)
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(cardShape)
+                    .clipToBounds()
+                    .background(
+                        Brush.verticalGradient(listOf(Primary, PrimaryDark)),
+                        cardShape
+                    )
+                    .padding(horizontal = 16.dp, vertical = 18.dp)
+            ) {
+                AlarmClockWatermark(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 14.dp, y = (-10).dp)
+                        .size(150.dp)
+                )
+
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "ĐẾN HẠN ÔN TẬP",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.08.em,
+                        color = Color.White.copy(alpha = 0.75f)
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "$dueCount",
+                        fontSize = 60.sp,
+                        fontWeight = FontWeight.Medium,
+                        lineHeight = 63.sp,
+                        color = Color.White
+                    )
+                    Text(
+                        text = "từ cần ôn",
+                        fontSize = 16.sp,
+                        color = Color.White.copy(alpha = 0.85f)
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    ReviewHeroStartButton(
+                        enabled = canStart,
+                        onClick = onStartReview
+                    )
+                }
+            }
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 5.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .offset(y = 5.dp)
+                    .background(LessonShadow, cardShape)
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(cardShape)
+                    .background(Surface2, cardShape)
+                    .border(2.dp, LessonBorder, cardShape)
+                    .padding(horizontal = 16.dp, vertical = 18.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    MascotView(
+                        expression = MascotExpression.HAPPY,
+                        animateIdle = true,
+                        size = 50.dp
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "TUYỆT VỜI",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 0.08.em,
+                            color = LevelBadgeText
+                        )
+                        Text(
+                            text = "Đã ôn xong hôm nay!",
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = PrimaryDark
+                        )
+                        Text(
+                            text = "Quay lại khi có từ đến hạn nhé",
+                            fontSize = 13.sp,
+                            color = MeaningLabel
+                        )
+                    }
+                }
+                if (showFreePracticeButton) {
+                    Spacer(Modifier.height(12.dp))
+                    LessonPrimary3DButton(
+                        text = "Ôn tập tự do",
+                        onClick = onOpenFreePractice
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReviewHeroStartButton(
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressOffsetY by animateDpAsState(
+        targetValue = if (isPressed && enabled) 4.dp else 0.dp,
+        animationSpec = tween(durationMillis = 70),
+        label = "reviewStartPress"
+    )
+    val shadowOffsetY by animateDpAsState(
+        targetValue = if (isPressed && enabled) 1.dp else 5.dp,
+        animationSpec = tween(durationMillis = 70),
+        label = "reviewStartShadow"
+    )
+    val buttonShape = RoundedCornerShape(16.dp)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 5.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(y = shadowOffsetY + pressOffsetY)
+                .background(PinyinBorder, buttonShape)
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset(y = pressOffsetY)
+                .clip(buttonShape)
+                .background(Color.White, buttonShape)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    enabled = enabled,
+                    onClick = onClick
+                )
+                .padding(13.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "Ôn tập ngay",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                color = PrimaryDark.copy(alpha = if (enabled) 1f else 0.45f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun AlarmClockWatermark(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val strokeColor = Color.White.copy(alpha = 0.13f)
+        val stroke = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val cx = size.width * 0.50f
+        val cy = size.height * 0.54f
+        val radius = size.minDimension * 0.34f
+
+        // Clock body
+        drawCircle(
+            color = strokeColor,
+            radius = radius,
+            center = Offset(cx, cy),
+            style = stroke
+        )
+        // Left & right alarm bells
+        drawArc(
+            color = strokeColor,
+            startAngle = 195f,
+            sweepAngle = 100f,
+            useCenter = false,
+            topLeft = Offset(cx - radius * 1.15f, cy - radius * 1.15f),
+            size = Size(radius * 0.8f, radius * 0.8f),
+            style = stroke
+        )
+        drawArc(
+            color = strokeColor,
+            startAngle = 245f,
+            sweepAngle = 100f,
+            useCenter = false,
+            topLeft = Offset(cx + radius * 0.35f, cy - radius * 1.15f),
+            size = Size(radius * 0.8f, radius * 0.8f),
+            style = stroke
+        )
+        // Clock legs
+        drawLine(
+            color = strokeColor,
+            start = Offset(cx - radius * 0.60f, cy + radius * 0.80f),
+            end = Offset(cx - radius * 0.85f, cy + radius * 1.08f),
+            strokeWidth = stroke.width,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = strokeColor,
+            start = Offset(cx + radius * 0.60f, cy + radius * 0.80f),
+            end = Offset(cx + radius * 0.85f, cy + radius * 1.08f),
+            strokeWidth = stroke.width,
+            cap = StrokeCap.Round
+        )
+        // Hands
+        drawLine(
+            color = strokeColor,
+            start = Offset(cx, cy),
+            end = Offset(cx, cy - radius * 0.52f),
+            strokeWidth = stroke.width,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = strokeColor,
+            start = Offset(cx, cy),
+            end = Offset(cx + radius * 0.38f, cy + radius * 0.22f),
+            strokeWidth = stroke.width,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+@Composable
+private fun MasteryCard(
+    countsByLevel: Map<Int, Int>,
+    onSelectLevel: (Int) -> Unit
+) {
+    val totalWords = MasteryLevels.sumOf { countsByLevel[it.level] ?: 0 }
+    val maxCount = maxOf(1, MasteryLevels.maxOf { countsByLevel[it.level] ?: 0 })
+    val cardShape = RoundedCornerShape(22.dp)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 5.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(y = 5.dp)
+                .background(LessonShadow, cardShape)
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(cardShape)
+                .background(Surface2, cardShape)
+                .border(2.dp, LessonBorder, cardShape)
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "MỨC ĐỘ THÀNH THẠO",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.08.em,
+                    color = MeaningLabel
+                )
+                Text(
+                    text = "$totalWords từ",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = ToolbarTextColor
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                MasteryLevels.forEachIndexed { index, token ->
+                    val count = countsByLevel[token.level] ?: 0
+                    MasteryColumnItem(
+                        token = token,
+                        count = count,
+                        maxCount = maxCount,
+                        staggerIndex = index,
+                        onClick = { onSelectLevel(token.level) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MasteryColumnItem(
+    token: MasteryLevelToken,
+    count: Int,
+    maxCount: Int,
+    staggerIndex: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val animProgress = remember(token.level) { Animatable(0f) }
+    LaunchedEffect(count, maxCount) {
+        animProgress.snapTo(0f)
+        delay(staggerIndex * 60L)
+        animProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = 0.72f,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        )
+    }
+
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.94f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "masteryColScale"
+    )
+
+    val displayedCount = (count * animProgress.value).roundToInt().coerceIn(0, count)
+    val countColor = if (count == 0) MasteryEmptyCountText else token.barColor
+    val barShape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
+
+    Column(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = stringResource(R.string.srs_refresh),
-            style = FontBody.copy(color = Primary, fontSize = 14.sp)
+            text = "$displayedCount",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = countColor
         )
+        Spacer(Modifier.height(4.dp))
+
+        // Bar container with common bottom baseline (92dp max bar + 3dp shadow)
+        Box(
+            modifier = Modifier
+                .height(95.dp)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            if (count == 0) {
+                Box(
+                    modifier = Modifier
+                        .padding(bottom = 3.dp)
+                        .width(30.dp)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(InactiveStrokeColor)
+                )
+            } else {
+                val targetHeightDp = maxOf(10f, (count.toFloat() / maxCount) * 92f)
+                val currentHeight = (targetHeightDp * animProgress.value.coerceAtLeast(0f)).dp
+                Box(
+                    modifier = Modifier
+                        .width(30.dp)
+                        .padding(bottom = 3.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(30.dp)
+                            .height(currentHeight)
+                            .offset(y = 3.dp)
+                            .background(Color.Black.copy(alpha = 0.18f), barShape)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(30.dp)
+                            .height(currentHeight)
+                            .clip(barShape)
+                            .background(token.barColor, barShape)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .background(Color.White.copy(alpha = 0.45f))
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(if (count == 0) MasteryEmptyBadge else token.barColor, CircleShape)
+                .border(2.dp, Color.White.copy(alpha = 0.6f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            MasteryLevelVectorIcon(
+                level = token.level,
+                modifier = Modifier.size(15.dp)
+            )
+        }
+
+        Spacer(Modifier.height(4.dp))
+
+        Text(
+            text = token.name,
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.Medium,
+            lineHeight = 11.5.sp,
+            color = ToolbarTextColor,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.height(24.dp)
+        )
+    }
+}
+
+@Composable
+private fun MasteryLevelVectorIcon(level: Int, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val tint = Color.White
+
+        when (level) {
+            0 -> {
+                // Mầm cây (sprout)
+                drawLine(tint, Offset(w * 0.50f, h * 0.88f), Offset(w * 0.50f, h * 0.36f), stroke.width, StrokeCap.Round)
+                val leftLeaf = Path().apply {
+                    moveTo(w * 0.50f, h * 0.58f)
+                    quadraticTo(w * 0.16f, h * 0.54f, w * 0.20f, h * 0.28f)
+                    quadraticTo(w * 0.48f, h * 0.30f, w * 0.50f, h * 0.58f)
+                }
+                val rightLeaf = Path().apply {
+                    moveTo(w * 0.50f, h * 0.44f)
+                    quadraticTo(w * 0.84f, h * 0.40f, w * 0.80f, h * 0.16f)
+                    quadraticTo(w * 0.52f, h * 0.18f, w * 0.50f, h * 0.44f)
+                }
+                drawPath(leftLeaf, tint, style = stroke)
+                drawPath(rightLeaf, tint, style = stroke)
+            }
+            1 -> {
+                // Sách mở (open book)
+                val book = Path().apply {
+                    moveTo(w * 0.50f, h * 0.28f)
+                    quadraticTo(w * 0.30f, h * 0.18f, w * 0.12f, h * 0.26f)
+                    lineTo(w * 0.12f, h * 0.78f)
+                    quadraticTo(w * 0.30f, h * 0.70f, w * 0.50f, h * 0.82f)
+                    quadraticTo(w * 0.70f, h * 0.70f, w * 0.88f, h * 0.78f)
+                    lineTo(w * 0.88f, h * 0.26f)
+                    quadraticTo(w * 0.70f, h * 0.18f, w * 0.50f, h * 0.28f)
+                }
+                drawPath(book, tint, style = stroke)
+                drawLine(tint, Offset(w * 0.50f, h * 0.28f), Offset(w * 0.50f, h * 0.82f), stroke.width, StrokeCap.Round)
+            }
+            2 -> {
+                // Bút chì (pencil)
+                val pencil = Path().apply {
+                    moveTo(w * 0.68f, h * 0.14f)
+                    lineTo(w * 0.86f, h * 0.32f)
+                    lineTo(w * 0.34f, h * 0.84f)
+                    lineTo(w * 0.14f, h * 0.86f)
+                    lineTo(w * 0.16f, h * 0.66f)
+                    close()
+                }
+                drawPath(pencil, tint, style = stroke)
+                drawLine(tint, Offset(w * 0.58f, h * 0.24f), Offset(w * 0.76f, h * 0.42f), stroke.width, StrokeCap.Round)
+            }
+            3 -> {
+                // Bóng đèn (lightbulb)
+                drawArc(
+                    color = tint,
+                    startAngle = 140f,
+                    sweepAngle = 260f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.20f, h * 0.12f),
+                    size = Size(w * 0.60f, h * 0.56f),
+                    style = stroke
+                )
+                drawLine(tint, Offset(w * 0.35f, h * 0.65f), Offset(w * 0.38f, h * 0.78f), stroke.width, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.65f, h * 0.65f), Offset(w * 0.62f, h * 0.78f), stroke.width, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.38f, h * 0.80f), Offset(w * 0.62f, h * 0.80f), stroke.width, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.42f, h * 0.90f), Offset(w * 0.58f, h * 0.90f), stroke.width, StrokeCap.Round)
+            }
+            4 -> {
+                // Ngôi sao (star)
+                val star = Path().apply {
+                    moveTo(w * 0.50f, h * 0.10f)
+                    lineTo(w * 0.62f, h * 0.37f)
+                    lineTo(w * 0.90f, h * 0.40f)
+                    lineTo(w * 0.68f, h * 0.59f)
+                    lineTo(w * 0.74f, h * 0.87f)
+                    lineTo(w * 0.50f, h * 0.72f)
+                    lineTo(w * 0.26f, h * 0.87f)
+                    lineTo(w * 0.32f, h * 0.59f)
+                    lineTo(w * 0.10f, h * 0.40f)
+                    lineTo(w * 0.38f, h * 0.37f)
+                    close()
+                }
+                drawPath(star, tint, style = stroke)
+            }
+            else -> {
+                // Cúp (trophy)
+                val cup = Path().apply {
+                    moveTo(w * 0.26f, h * 0.18f)
+                    lineTo(w * 0.74f, h * 0.18f)
+                    lineTo(w * 0.68f, h * 0.52f)
+                    quadraticTo(w * 0.50f, h * 0.66f, w * 0.32f, h * 0.52f)
+                    close()
+                }
+                drawPath(cup, tint, style = stroke)
+                drawLine(tint, Offset(w * 0.50f, h * 0.60f), Offset(w * 0.50f, h * 0.84f), stroke.width, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.32f, h * 0.84f), Offset(w * 0.68f, h * 0.84f), stroke.width, StrokeCap.Round)
+                drawArc(
+                    color = tint,
+                    startAngle = 90f,
+                    sweepAngle = 180f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.12f, h * 0.22f),
+                    size = Size(w * 0.18f, h * 0.24f),
+                    style = stroke
+                )
+                drawArc(
+                    color = tint,
+                    startAngle = -90f,
+                    sweepAngle = 180f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.70f, h * 0.22f),
+                    size = Size(w * 0.18f, h * 0.24f),
+                    style = stroke
+                )
+            }
+        }
     }
 }
 
@@ -359,9 +999,19 @@ private fun ReviewSessionContent(
                             onSelect = model::selectStage
                         )
 
-                        // 5. Active stage input
-                        if (feedback == null && question != null) {
-                            val enabled = !state.loading && state.error == null
+                        // 5. Correct answer card when stage feedback is available
+                        if (feedback != null && feedback.correctAnswer.isNotEmpty()) {
+                            val isCorrect = feedback.firstCorrect == true && !feedback.assisted
+                            ReviewCorrectAnswerCard(
+                                correctAnswer = feedback.correctAnswer,
+                                isCorrect = isCorrect,
+                                isHanzi = selected == "HANZI"
+                            )
+                        }
+
+                        // 6. Stage input (kept visible and disabled after checking so the screen is not blank)
+                        if (question != null) {
+                            val enabled = feedback == null && !state.loading && state.error == null
                             if (selected == "HANZI" && ink != null) {
                                 val targetChar = if (showHint) question.simplified?.firstOrNull()?.toString() else null
                                 ReviewHandwritingInput(
@@ -387,7 +1037,7 @@ private fun ReviewSessionContent(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(if (showFeedbackBanner) 200.dp else 8.dp))
                     }
 
                     // 6. Pinned bottom footer: LessonPrimary3DButton
@@ -745,6 +1395,52 @@ private fun ReviewStageTabs(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ReviewCorrectAnswerCard(
+    correctAnswer: List<String>,
+    isCorrect: Boolean,
+    isHanzi: Boolean
+) {
+    val borderColor = if (isCorrect) PinyinBorder else DangerBorder
+    val shadowColor = if (isCorrect) PinyinBorder else DangerCardShadow
+    val bgColor = if (isCorrect) PinyinBg else Color.White
+    val labelColor = if (isCorrect) PrimaryDark else DangerColor
+    val valueColor = if (isCorrect) PrimaryDark else TextPrimary
+    val answerText = correctAnswer.joinToString(", ")
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(top = 4.dp)
+                .background(shadowColor, RoundedCornerShape(18.dp))
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 4.dp)
+                .background(bgColor, RoundedCornerShape(18.dp))
+                .border(2.dp, borderColor, RoundedCornerShape(18.dp))
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Đáp án chính xác",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = labelColor
+            )
+            Text(
+                text = answerText,
+                fontSize = if (isHanzi) 26.sp else 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = valueColor
+            )
         }
     }
 }
@@ -1194,6 +1890,152 @@ private fun ErrorCard(error: ReviewError, onRetry: () -> Unit, onRestart: () -> 
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun FreePracticeRow(
+    dueCount: Int,
+    onClick: () -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressOffsetY by animateDpAsState(
+        targetValue = if (isPressed) 3.dp else 0.dp,
+        animationSpec = tween(durationMillis = 70),
+        label = "freePracticePress"
+    )
+    val shadowOffsetY by animateDpAsState(
+        targetValue = if (isPressed) 1.dp else 4.dp,
+        animationSpec = tween(durationMillis = 70),
+        label = "freePracticeShadow"
+    )
+    val cardShape = RoundedCornerShape(20.dp)
+    val iconBoxShape = RoundedCornerShape(12.dp)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(y = shadowOffsetY + pressOffsetY)
+                .background(LessonShadow, cardShape)
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset(y = pressOffsetY)
+                .clip(cardShape)
+                .background(Color.White, cardShape)
+                .border(2.dp, LessonBorder, cardShape)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick
+                )
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 40.dp, height = 43.dp),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .offset(y = 3.dp)
+                        .background(ListeningChipBorder, iconBoxShape)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(iconBoxShape)
+                        .background(ListeningChipBg, iconBoxShape)
+                        .border(2.dp, ListeningChipBorder, iconBoxShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    ShuffleCardsIcon(
+                        tint = ListeningPurple,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "Ôn tập tự do",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = TextPrimary
+                )
+                Text(
+                    text = "Không gồm $dueCount từ đang đến hạn",
+                    fontSize = 11.sp,
+                    color = MeaningLabel
+                )
+            }
+
+            Canvas(modifier = Modifier.size(16.dp)) {
+                val stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val path = Path().apply {
+                    moveTo(size.width * 0.35f, size.height * 0.22f)
+                    lineTo(size.width * 0.68f, size.height * 0.50f)
+                    lineTo(size.width * 0.35f, size.height * 0.78f)
+                }
+                drawPath(path, SubtleMutedText, style = stroke)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShuffleCardsIcon(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        // Back card
+        drawRoundRect(
+            color = tint.copy(alpha = 0.45f),
+            topLeft = Offset(w * 0.24f, h * 0.12f),
+            size = Size(w * 0.62f, h * 0.52f),
+            cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+            style = stroke
+        )
+        // Front card
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.12f, h * 0.26f),
+            size = Size(w * 0.62f, h * 0.52f),
+            cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+            style = stroke
+        )
+        // Shuffle arrows inside/across
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.26f, h * 0.46f),
+            end = Offset(w * 0.58f, h * 0.62f),
+            strokeWidth = stroke.width,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.26f, h * 0.62f),
+            end = Offset(w * 0.58f, h * 0.46f),
+            strokeWidth = stroke.width,
+            cap = StrokeCap.Round
+        )
     }
 }
 

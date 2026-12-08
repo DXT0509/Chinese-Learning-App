@@ -19,6 +19,13 @@ val PrimaryLight = Color(0xFFF0FAF4)   // Background tint nhẹ
 val PrimaryMuted = Color(0xFFE8F5EE)   // Chip selected background
 val EmptyStateText = Color(0xFF6B8576) // Empty state body text
 
+// --- Roadmap Redesign Tokens ---
+val RoadmapLineDone = Color(0xFFBFDCCA)
+val UnitLockedGradientStart = Color(0xFFCFD8D3)
+val UnitLockedGradientEnd = Color(0xFFB8C4BD)
+val UnitLockedShadow = Color(0xFF98A69E)
+val RoadmapKnownTagText = Color(0xFF378ADD)
+
 val Surface0 = Color(0xFFF4F4F2)       // Page background
 val Surface1 = Color(0xFFF9F9F7)       // Card / input background
 val Surface2 = Color(0xFFFFFFFF)       // Elevated card
@@ -127,8 +134,28 @@ val ListeningSpeakerShadow = Color(0xFF3C2278)
 val ListeningWaveIdle = Color(0xFFD8CDF3)
 val ListeningQuestionText = Color(0xFF3B4A42)
 
+// --- Group Review Session Tokens ---
+val MatchPairsChipBg = Color(0xFFFFE9D6)
+val MatchPairsChipBorder = StreakBorder // #F5C99A
+val MatchPairsChipText = Color(0xFFA85A14)
+val ToneChoiceChipBg = Color(0xFFEAF6D2)
+val ToneChoiceChipBorder = Color(0xFFC4DF8F)
+val ToneChoiceChipText = Color(0xFF4A6A10)
+val SentenceOrderChipBg = Color(0xFFE0F4F7)
+val SentenceOrderChipBorder = Color(0xFFA9DBE4)
+val SentenceOrderChipText = Color(0xFF1A6A7A)
+
 
 // --- Mastery Level Colors & Metadata ---
+val MasteryLevel0Color = Color(0xFF9A988F)
+val MasteryLevel1Color = Color(0xFFE8962A)
+val MasteryLevel2Color = Color(0xFFE24B4A)
+val MasteryLevel3Color = Color(0xFF378ADD)
+val MasteryLevel4Color = Color(0xFF1A9A58)
+val MasteryLevel5Color = Color(0xFF7F77DD)
+val MasteryEmptyBadge = Color(0xFFCFD8D3)
+val MasteryEmptyCountText = Color(0xFFB4B2A9)
+
 data class MasteryLevelToken(
     val level: Int,
     val barColor: Color,
@@ -138,12 +165,12 @@ data class MasteryLevelToken(
 )
 
 val MasteryLevels = listOf(
-    MasteryLevelToken(0, Color(0xFF888780), Color(0xFFF1EFEA), "🌱", "Mới học"),
-    MasteryLevelToken(1, Color(0xFFBA7517), Color(0xFFFDF3E7), "📖", "Bắt đầu nhớ"),
-    MasteryLevelToken(2, Color(0xFFA32D2D), Color(0xFFFCE8E8), "✏️", "Đang luyện"),
-    MasteryLevelToken(3, Color(0xFF185FA5), Color(0xFFE8F4FD), "💡", "Khá thuộc"),
-    MasteryLevelToken(4, Color(0xFF1A7A4A), Color(0xFFEDF7EE), "⭐", "Thuộc tốt"),
-    MasteryLevelToken(5, Color(0xFF534AB7), Color(0xFFF0EEFE), "🏆", "Thành thạo")
+    MasteryLevelToken(0, MasteryLevel0Color, Color(0xFFF1EFEA), "🌱", "Mới học"),
+    MasteryLevelToken(1, MasteryLevel1Color, Color(0xFFFDF3E7), "📖", "Bắt đầu nhớ"),
+    MasteryLevelToken(2, MasteryLevel2Color, Color(0xFFFCE8E8), "✏️", "Đang luyện"),
+    MasteryLevelToken(3, MasteryLevel3Color, Color(0xFFE8F4FD), "💡", "Khá thuộc"),
+    MasteryLevelToken(4, MasteryLevel4Color, Color(0xFFEDF7EE), "⭐", "Thuộc tốt"),
+    MasteryLevelToken(5, MasteryLevel5Color, Color(0xFFF0EEFE), "🏆", "Thành thạo")
 )
 
 fun masteryLevelToken(level: Int): MasteryLevelToken {

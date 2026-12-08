@@ -67,6 +67,11 @@ fun ListeningChoiceScreen(
     onLeaveLesson: () -> Unit = {},
     onPauseLesson: () -> Unit = {},
     onResumeLesson: () -> Unit = {},
+    showKnownWordOption: Boolean = true,
+    leaveOptionText: String = "Rời bài học",
+    leaveOptionSubtitle: String = "Chưa tính hoàn thành",
+    leaveDialogTitle: String = "Rời bài học?",
+    leaveDialogMessage: String = "Tiến độ bài này sẽ không được lưu.",
     status: @Composable () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -393,7 +398,12 @@ fun ListeningChoiceScreen(
                 onDismiss = {
                     showSettingsSheet = false
                     onResumeLesson()
-                }
+                },
+                showKnownWordOption = showKnownWordOption,
+                leaveOptionText = leaveOptionText,
+                leaveOptionSubtitle = leaveOptionSubtitle,
+                leaveDialogTitle = leaveDialogTitle,
+                leaveDialogMessage = leaveDialogMessage
             )
         }
     }

@@ -82,3 +82,32 @@ fun interface LocalDateProvider {
 fun interface TimeProvider {
     fun nowMillis(): Long
 }
+
+val LocalDate.yearMonth: YearMonth
+    get() = YearMonth(year, month)
+
+data class YearMonth(
+    val year: Int,
+    val month: Int,
+) : Comparable<YearMonth> {
+    init {
+        require(month in 1..12) { "Invalid month: $month" }
+    }
+
+    override fun compareTo(other: YearMonth): Int =
+        compareValuesBy(this, other, YearMonth::year, YearMonth::month)
+
+    fun lengthOfMonth(): Int = LocalDate.daysInMonth(year, month)
+
+    fun atDay(dayOfMonth: Int): LocalDate = LocalDate(year, month, dayOfMonth)
+
+    fun plusMonths(monthsToAdd: Int): YearMonth {
+        if (monthsToAdd == 0) return this
+        val totalMonths = year * 12 + (month - 1) + monthsToAdd
+        val newYear = totalMonths.floorDiv(12)
+        val newMonth = totalMonths.mod(12) + 1
+        return YearMonth(newYear, newMonth)
+    }
+
+    fun minusMonths(monthsToSubtract: Int): YearMonth = plusMonths(-monthsToSubtract)
+}

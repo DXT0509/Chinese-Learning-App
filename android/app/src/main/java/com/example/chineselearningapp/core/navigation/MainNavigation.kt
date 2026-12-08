@@ -6,6 +6,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.createSavedStateHandle
@@ -95,10 +97,40 @@ internal fun ProtectedGraph(state: SessionState, actions: SessionActions,
     val reviewState = reviewModel?.state?.collectAsStateWithLifecycle()?.value
     val learnedWords by (learnedRepo?.observeAll() ?: remember { kotlinx.coroutines.flow.flowOf(emptyList()) })
         .collectAsStateWithLifecycle(initialValue = emptyList())
+    val latestLearnedWords by rememberUpdatedState(learnedWords)
+    val freePracticeModel: com.example.chineselearningapp.feature.review.FreePracticeViewModel? =
+        if (state.account != null && learnedRepo != null) {
+            val freeRepo = remember(learnedRepo) {
+                com.example.chineselearningapp.feature.review.DefaultFreePracticeRepository(
+                    learnedWordsProvider = { latestLearnedWords }
+                )
+            }
+            viewModel(
+                key = "free_practice_${state.account?.id}",
+                factory = viewModelFactory {
+                    initializer {
+                        com.example.chineselearningapp.feature.review.FreePracticeViewModel(
+                            freePracticeRepository = freeRepo,
+                            learnedWordsProvider = { latestLearnedWords },
+                            appPreferences = appPreferences,
+                            streakRepository = streakRepository,
+                            recognizer = handwritingFactory?.invoke()
+                        )
+                    }
+                }
+            )
+        } else null
+    val freePracticeState = freePracticeModel?.state?.collectAsStateWithLifecycle()?.value
+    LaunchedEffect(learnedWords, freePracticeModel) {
+        freePracticeModel?.refreshPool()
+    }
     val dueReviewCount = reviewState?.dashboard?.due ?: 0
     val homeBadgeDot = homeState != null && !homeState.isCheckedInToday
     val reviewSessionOpen = destination == Destination.Review && reviewState?.sessionOpen == true
+    val freePracticeSessionOpen = destination == Destination.Review && freePracticeState?.sessionOpen == true
     var roadmapInLesson by remember { mutableStateOf(false) }
+    var pendingVocabularyLevelFilter by rememberSaveable { mutableStateOf<Int?>(null) }
+    val navScope = rememberCoroutineScope()
     LaunchedEffect(destination) {
         if (destination != Destination.Learning && destination != Destination.Roadmap) {
             roadmapInLesson = false
@@ -109,11 +141,11 @@ internal fun ProtectedGraph(state: SessionState, actions: SessionActions,
         if (destination == Destination.Home || destination == Destination.Profile) {
             homeViewModel?.refresh()
         }
-        if (destination == Destination.Profile && learnedRepo != null) {
+        if ((destination == Destination.Profile || destination == Destination.Review) && learnedRepo != null) {
             runCatching { learnedRepo.refresh() }
         }
     }
-    val showBottomBar = topLevel && !playerOpen && !reviewSessionOpen && !roadmapInLesson
+    val showBottomBar = topLevel && !playerOpen && !reviewSessionOpen && !freePracticeSessionOpen && !roadmapInLesson
     val open: (Destination) -> Unit = { target ->
         if (target in mainDestinations) controller.openMainDestination(target)
         else controller.navigate(target.name) { launchSingleTop = true }
@@ -157,7 +189,18 @@ internal fun ProtectedGraph(state: SessionState, actions: SessionActions,
                         open(Destination.Roadmap)
                     },
                     reviewDashboard = reviewState?.dashboard,
+                    onOpenCheckInCalendar = { controller.navigate("check_in_calendar") { launchSingleTop = true } },
                 )
+            }
+            composable("check_in_calendar") {
+                if (homeViewModel != null) {
+                    com.example.chineselearningapp.feature.home.CheckInCalendarScreen(
+                        homeViewModel = homeViewModel,
+                        homeState = homeState ?: HomeUiState(),
+                        checkInEvents = homeViewModel.checkInEvents,
+                        onBack = { controller.popBackStack() },
+                    )
+                }
             }
             composable(Destination.Lessons.name) {
                 PreviewLessonsScreen(state, { version ->
@@ -191,14 +234,41 @@ internal fun ProtectedGraph(state: SessionState, actions: SessionActions,
                 if (roadmapModel != null && roadmapState != null) {
                     LaunchedEffect(roadmapState.expired) { if (roadmapState.expired) actions.reload() }
                     LaunchedEffect(roadmapState.lesson != null) { roadmapInLesson = roadmapState.lesson != null }
-                    VocabularyRoadmapScreen(roadmapState, roadmapModel, showBack = true, back = { controller.popBackStack() })
+                    VocabularyRoadmapScreen(
+                        state = roadmapState,
+                        model = roadmapModel,
+                        showBack = true,
+                        back = { controller.popBackStack() },
+                        learnedWords = learnedWords,
+                        streakRepository = streakRepository,
+                        levelRepository = levelRepository,
+                        onOpenWordDetail = { wordId ->
+                            controller.navigate(dictionaryDetailRoute(wordId)) { launchSingleTop = true }
+                        },
+                        onReviewSessionOpenChange = { open ->
+                            roadmapInLesson = open || roadmapState.lesson != null
+                        }
+                    )
                 } else RoadmapEmpty()
             }
             composable(Destination.Learning.name) {
                 if (roadmapModel != null && roadmapState != null) {
                     LaunchedEffect(roadmapState.expired) { if (roadmapState.expired) actions.reload() }
                     LaunchedEffect(roadmapState.lesson != null) { roadmapInLesson = roadmapState.lesson != null }
-                    VocabularyRoadmapScreen(roadmapState, roadmapModel, showBack = false)
+                    VocabularyRoadmapScreen(
+                        state = roadmapState,
+                        model = roadmapModel,
+                        showBack = false,
+                        learnedWords = learnedWords,
+                        streakRepository = streakRepository,
+                        levelRepository = levelRepository,
+                        onOpenWordDetail = { wordId ->
+                            controller.navigate(dictionaryDetailRoute(wordId)) { launchSingleTop = true }
+                        },
+                        onReviewSessionOpenChange = { open ->
+                            roadmapInLesson = open || roadmapState.lesson != null
+                        }
+                    )
                 } else RoadmapEmpty()
             }
             composable(DICTIONARY_SEARCH_ROUTE) { backStackEntry ->
@@ -269,7 +339,26 @@ internal fun ProtectedGraph(state: SessionState, actions: SessionActions,
                         viewModel(viewModelStoreOwner = reviewOwner, factory = viewModelFactory { initializer {
                             ReviewHandwritingViewModel(handwritingFactory(), createSavedStateHandle(), checkNotNull(state.account).id)
                         } })
-                    ReviewScreen(reviewState, reviewModel, ink, onLearnNewWords = { open(Destination.Learning) })
+                    ReviewScreen(
+                        state = reviewState,
+                        model = reviewModel,
+                        ink = ink,
+                        onLearnNewWords = { open(Destination.Learning) },
+                        learnedWords = learnedWords,
+                        onOpenVocabularyLevel = { level ->
+                            pendingVocabularyLevelFilter = level
+                            open(Destination.Vocabulary)
+                        },
+                        onRefresh = {
+                            reviewModel.refresh()
+                            if (learnedRepo != null) {
+                                navScope.launch { runCatching { learnedRepo.refresh() } }
+                            }
+                        },
+                        freePracticeModel = freePracticeModel,
+                        freePracticeState = freePracticeState,
+                        onOpenWord = { controller.navigate(dictionaryDetailRoute(it)) { launchSingleTop = true } }
+                    )
                 }
             }
             composable(Destination.Profile.name) {
@@ -313,6 +402,13 @@ internal fun ProtectedGraph(state: SessionState, actions: SessionActions,
                         }
                     )
                     val vocabState by model.state.collectAsStateWithLifecycle()
+                    LaunchedEffect(pendingVocabularyLevelFilter) {
+                        val level = pendingVocabularyLevelFilter
+                        if (level != null) {
+                            model.onLevelFilterChange(level)
+                            pendingVocabularyLevelFilter = null
+                        }
+                    }
                     LaunchedEffect(vocabState.expired) { if (vocabState.expired) actions.reload() }
                     DisposableEffect(backStackEntry, model) {
                         val observer = LifecycleEventObserver { _, event ->
@@ -329,7 +425,9 @@ internal fun ProtectedGraph(state: SessionState, actions: SessionActions,
                         onClearFilters = model::clearFilters,
                         onRefresh = model::refresh,
                         onOpenWord = { controller.navigate(dictionaryDetailRoute(it)) { launchSingleTop = true } },
-                        onOpenDictionary = { controller.navigate(DICTIONARY_SEARCH_ROUTE) { launchSingleTop = true } }
+                        onOpenDictionary = { controller.navigate(DICTIONARY_SEARCH_ROUTE) { launchSingleTop = true } },
+                        levelFilter = vocabState.levelFilter,
+                        onClearLevelFilter = { model.onLevelFilterChange(null) }
                     )
                 }
             }

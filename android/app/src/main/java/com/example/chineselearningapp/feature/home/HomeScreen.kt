@@ -28,6 +28,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -143,6 +144,7 @@ fun HomeScreen(
     roadmapState: RoadmapState? = null,
     onOpenNextLesson: (RoadmapNode) -> Unit = {},
     reviewDashboard: ReviewDashboard? = null,
+    onOpenCheckInCalendar: () -> Unit = {},
 ) {
     val context = LocalContext.current.applicationContext
     val density = LocalDensity.current
@@ -310,6 +312,7 @@ fun HomeScreen(
                     errorMessage = homeState.checkInError,
                     onCheckIn = onCheckInToday,
                     onButtonPositioned = { checkInButtonCenterInRoot = it },
+                    onOpenCalendar = onOpenCheckInCalendar,
                 )
             }
 
@@ -1017,6 +1020,7 @@ private fun CheckInCard(
     errorMessage: String?,
     onCheckIn: () -> Unit,
     onButtonPositioned: (Offset) -> Unit,
+    onOpenCalendar: () -> Unit,
 ) {
     val dayLabels = listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN")
 
@@ -1035,17 +1039,34 @@ private fun CheckInCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "Điểm danh",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = TextPrimary,
-                )
-                Text(
-                    text = "Mỗi ngày nhận 200 vàng",
-                    fontSize = 11.sp,
-                    color = MeaningLabel,
-                )
+                Column {
+                    Text(
+                        text = "Điểm danh",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = TextPrimary,
+                    )
+                    Text(
+                        text = "Mỗi ngày nhận 200 vàng",
+                        fontSize = 11.sp,
+                        color = MeaningLabel,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 44.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onOpenCalendar)
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Text(
+                        text = "Chi tiết điểm danh ›",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Primary,
+                    )
+                }
             }
 
             // 7 DayTiles (Monday -> Sunday)
@@ -1279,7 +1300,7 @@ private fun CheckInDayTile(
     }
 }
 
-private class CoinFeedbackPlayer(
+internal class CoinFeedbackPlayer(
     context: Context,
     private val hapticsManager: com.example.chineselearningapp.core.feedback.HapticsManager,
     private val soundEffectsEnabledSupplier: () -> Boolean,

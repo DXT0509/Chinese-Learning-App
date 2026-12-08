@@ -10,12 +10,12 @@ class RemoteRoadmapRepository @Inject constructor(private val api: RoadmapApi,
     private val session: RemoteSessionRepository) : RoadmapRepository {
     // Owned by the protected graph, never a singleton cache of learner progress.
     override suspend fun catalog(offset: Int) = session.authorized { api.catalog(it, offset) }.let { page ->
-        RoadmapCatalog(page.items.map { Roadmap(it.id, it.versionId, it.title) }, page.nextOffset)
+        RoadmapCatalog(page.items.map { Roadmap(it.id, it.versionId, it.title, it.unitTitle) }, page.nextOffset)
     }
     override suspend fun nodes(roadmap: Roadmap, after: Int) = session.authorized {
         api.nodes(it, roadmap.id, roadmap.versionId, after)
     }.let { page -> RoadmapPage(page.versionId, page.items.map {
-        RoadmapNode(it.id, it.versionId, it.position, it.type, it.title, it.section, it.status, it.available)
+        RoadmapNode(it.id, it.versionId, it.position, it.type, it.title, it.section, it.status, it.available, it.pinyin, it.shortMeaning)
     }, page.nextPosition, page.currentPosition, page.sections.orEmpty()) }
     override suspend fun lesson(nodeVersionId: String) = session.authorized { api.lesson(it, nodeVersionId) }.domain()
     override suspend fun start(nodeVersionId: String, replayKey: String?) = session.authorized {

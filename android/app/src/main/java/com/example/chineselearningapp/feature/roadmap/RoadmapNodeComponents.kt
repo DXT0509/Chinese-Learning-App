@@ -25,6 +25,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -252,26 +256,34 @@ fun LockedPadlockIcon(modifier: Modifier = Modifier) {
 
 /**
  * Animated Star Icon for REVIEW node:
- * 5-pointed solid star (★) drawn with Canvas drawPath in Primary (#1A7A4A).
- * Stands still 3s -> rotates 360° in 0.8s -> stands still again, infinite loop.
+ * 5-pointed solid star (★) drawn with Canvas drawPath.
  */
 @Composable
-fun ReviewStarIcon(modifier: Modifier = Modifier) {
-    val reviewTransition = rememberInfiniteTransition(label = "ReviewRotation")
-    val reviewRotation by reviewTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = keyframes {
-                durationMillis = 3800
-                0f at 0
-                0f at 3000 using FastOutSlowInEasing
-                360f at 3800
-            },
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "ReviewRotate"
-    )
+fun ReviewStarIcon(
+    modifier: Modifier = Modifier,
+    color: Color = Primary,
+    animateRotation: Boolean = true
+) {
+    val reviewRotation = if (animateRotation) {
+        val reviewTransition = rememberInfiniteTransition(label = "ReviewRotation")
+        val rotation by reviewTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = keyframes {
+                    durationMillis = 3800
+                    0f at 0
+                    0f at 3000 using FastOutSlowInEasing
+                    360f at 3800
+                },
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "ReviewRotate"
+        )
+        rotation
+    } else {
+        0f
+    }
 
     Canvas(
         modifier = modifier
@@ -284,7 +296,6 @@ fun ReviewStarIcon(modifier: Modifier = Modifier) {
         val cy = h / 2f
         val rOuter = w * 0.46f
         val rInner = rOuter * 0.40f
-        val primaryColor = Color(0xFF1A7A4A)
 
         val starPath = Path().apply {
             for (i in 0 until 10) {
@@ -297,7 +308,7 @@ fun ReviewStarIcon(modifier: Modifier = Modifier) {
             }
             close()
         }
-        drawPath(path = starPath, color = primaryColor, style = Fill)
+        drawPath(path = starPath, color = color, style = Fill)
     }
 }
 
@@ -313,63 +324,137 @@ fun CurrentNodeTooltip(
     node: RoadmapNode,
     enabled: Boolean,
     onStart: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    line1Override: String? = null,
+    line2Override: String? = null,
 ) {
-    Column(
-        modifier = modifier.widthIn(max = 240.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    val line1 = line1Override ?: if (!node.pinyin.isNullOrBlank()) {
+        "${node.title} · ${node.pinyin}"
+    } else {
+        node.title
+    }
+    val line2 = line2Override ?: "Bài tiếp theo"
+    val cardShape = RoundedCornerShape(16.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressOffset by animateDpAsState(
+        targetValue = if (isPressed) 3.dp else 0.dp,
+        animationSpec = tween(durationMillis = 80),
+        label = "TooltipButtonPress"
+    )
+
+    Box(
+        modifier = modifier.width(150.dp),
+        contentAlignment = Alignment.TopCenter
     ) {
-        Canvas(modifier = Modifier.size(width = 14.dp, height = 7.dp)) {
-            val trianglePath = Path().apply {
-                moveTo(size.width / 2f, 0f)
-                lineTo(size.width, size.height)
-                lineTo(0f, size.height)
-                close()
-            }
-            drawPath(trianglePath, color = Color.White)
-        }
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = Color.White,
-            border = BorderStroke(0.5.dp, Border),
-            shadowElevation = 3.dp
+        // Card with 4dp bottom shadow (#c8e0d2) + 2dp border (#d6e9de)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp)
+                .height(IntrinsicSize.Min)
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight()
+                    .offset(y = 4.dp)
+                    .background(color = LessonShadow, shape = cardShape)
+            )
             Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(color = Color.White, shape = cardShape)
+                    .border(BorderStroke(2.dp, LessonBorder), cardShape)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
-                    text = "${node.title} · ${node.section}",
+                    text = line1,
                     style = TextStyle(
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                         color = TextPrimary
                     ),
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = stringResource(R.string.roadmap_available),
-                    style = TextStyle(fontSize = 11.sp, color = TextMuted)
+                    text = line2,
+                    style = TextStyle(
+                        fontSize = 11.sp,
+                        color = MeaningLabel
+                    ),
+                    maxLines = 1
                 )
-                Button(
-                    onClick = onStart,
-                    enabled = enabled,
-                    modifier = Modifier.height(30.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Primary)
+                Spacer(Modifier.height(3.dp))
+                // Full-width "Bắt đầu →" 3D button: Primary, 10dp radius, 3dp #0f5533 shadow, 3dp press sink
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(35.dp)
                 ) {
-                    Text(
-                        text = "Bắt đầu →",
-                        style = TextStyle(
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color.White
-                        )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(32.dp)
+                            .offset(y = 3.dp)
+                            .background(color = PrimaryDark, shape = RoundedCornerShape(10.dp))
                     )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(32.dp)
+                            .offset(y = pressOffset)
+                            .background(color = Primary, shape = RoundedCornerShape(10.dp))
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                enabled = enabled,
+                                onClick = onStart
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Bắt đầu →",
+                            style = TextStyle(
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color.White
+                            )
+                        )
+                    }
                 }
             }
+        }
+
+        // 45° rotated square arrow with matching 2dp LessonBorder pointing up to the node
+        Canvas(
+            modifier = Modifier
+                .size(12.dp)
+                .offset(y = 1.dp)
+        ) {
+            val w = size.width
+            val h = size.height
+            val diamond = Path().apply {
+                moveTo(w / 2f, 0f)
+                lineTo(w, h / 2f)
+                lineTo(w / 2f, h)
+                lineTo(0f, h / 2f)
+                close()
+            }
+            drawPath(path = diamond, color = Color.White, style = Fill)
+            val topBorder = Path().apply {
+                moveTo(0f, h / 2f)
+                lineTo(w / 2f, 0f)
+                lineTo(w, h / 2f)
+            }
+            drawPath(
+                path = topBorder,
+                color = LessonBorder,
+                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
         }
     }
 }
@@ -538,6 +623,12 @@ internal fun calculateMascotPlacement(
     }
 }
 
+data class ReviewNodeTooltipSummary(
+    val totalWords: Int,
+    val newWords: Int,
+    val oldWords: Int
+)
+
 /**
  * RoadmapPathNode:
  * Renders a node in the roadmap with zigzag positioning, curved connection paths,
@@ -553,22 +644,27 @@ fun RoadmapPathNode(
     currentPosition: Int?,
     enabled: Boolean,
     showMascot: Boolean = false,
+    reviewSummary: ReviewNodeTooltipSummary? = null,
     open: () -> Unit
 ) {
+    val isReview = node.type == "REVIEW"
+    val isReviewDone = isReview && node.isPassed
+    val isReviewAvailable = isReview && !isReviewDone && (current || node.canOpen)
+    val isReviewLocked = isReview && !isReviewDone && !isReviewAvailable
+
     val nodeState = when {
+        isReview -> NodeState.REVIEW
         current -> NodeState.CURRENT
-        node.type == "REVIEW" -> NodeState.REVIEW
-        node.status == "COMPLETED" || node.status == "SKIPPED" -> NodeState.DONE
-        !node.canOpen -> NodeState.LOCKED
+        node.isPassed -> NodeState.DONE
         else -> NodeState.LOCKED
     }
 
-    val label = stringResource(
+    val stateDesc = stringResource(
         when {
             node.status == "COMPLETED" -> R.string.roadmap_completed
             node.status == "SKIPPED" -> R.string.roadmap_skipped
             node.status == "IN_PROGRESS" -> R.string.roadmap_in_progress
-            !node.available -> R.string.roadmap_locked
+            !node.canOpen -> R.string.roadmap_locked
             else -> R.string.roadmap_available
         }
     )
@@ -586,17 +682,27 @@ fun RoadmapPathNode(
         else -> Modifier
     }
 
-    val isCurrent = nodeState == NodeState.CURRENT
-    val nodeWidth = if (isCurrent) 70.dp else 62.dp
-    val nodeHeight = if (isCurrent) 70.dp else 62.dp
-    val bottomShadow = if (isCurrent) 6.dp else 5.dp
-    val cornerRadius = if (isCurrent) 20.dp else 18.dp
+    val isWordCurrent = nodeState == NodeState.CURRENT
+    val isReviewCurrent = isReviewAvailable && current
+    val shouldBounce = isWordCurrent || isReviewAvailable
+    val nodeWidth = when {
+        isWordCurrent -> 70.dp
+        isReview -> 64.dp
+        else -> 62.dp
+    }
+    val nodeHeight = nodeWidth
+    val bottomShadow = when {
+        isWordCurrent -> 6.dp
+        isReview -> 4.dp
+        else -> 5.dp
+    }
+    val cornerRadius = if (isWordCurrent) 20.dp else 18.dp
 
-    // Item height
-    val itemHeight = if (isCurrent) 220.dp else 150.dp
+    // Item height (extra room for CURRENT tooltip)
+    val itemHeight = if (isWordCurrent || isReviewCurrent) 232.dp else 150.dp
 
     // Shimmer animation for DONE (3s) and CURRENT (2s)
-    val shimmerCycleMs = if (isCurrent) 2000 else 3000
+    val shimmerCycleMs = if (isWordCurrent) 2000 else 3000
     val infiniteTransition = rememberInfiniteTransition(label = "NodeShimmer_$index")
     val shimmerProgress by infiniteTransition.animateFloat(
         initialValue = 0f,
@@ -678,51 +784,48 @@ fun RoadmapPathNode(
             }
             val yCurrent = (nodeHeight + bottomShadow).toPx() / 2f
 
-            // 1. Entry line from previous item
-            if (previousNode != null) {
-                val prevIsDone = previousNode.status == "COMPLETED" || previousNode.status == "SKIPPED"
-                val prevColor = if (prevIsDone) Color(0xFFC8E6D4) else Color(0xFFD8D6CE)
-                val prevStroke = if (prevIsDone) {
-                    Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
-                } else {
-                    Stroke(
-                        width = 3.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())),
-                        cap = StrokeCap.Round
-                    )
-                }
+            // 1. Entry line from previous item in the same unit
+            val strokeWidthPx = 5.dp.toPx()
+            val solidStroke = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
+            val dottedStroke = Stroke(
+                width = strokeWidthPx,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 10.dp.toPx()), 0f),
+                cap = StrokeCap.Round
+            )
+
+            if (previousNode != null && previousNode.section == node.section) {
+                val entrySolid = previousNode.isPassed || current
+                val entryColor = if (entrySolid) RoadmapLineDone else CheckInMissedBorder
+                val entryStroke = if (entrySolid) solidStroke else dottedStroke
                 drawLine(
-                    color = prevColor,
+                    color = entryColor,
                     start = Offset(xCurrent, 0f),
                     end = Offset(xCurrent, yCurrent),
-                    strokeWidth = prevStroke.width,
+                    strokeWidth = strokeWidthPx,
                     cap = StrokeCap.Round,
-                    pathEffect = prevStroke.pathEffect
+                    pathEffect = entryStroke.pathEffect
                 )
             }
 
-            // 2. Exit curve to next item
-            if (nextNode != null) {
+            // 2. Exit curve to next item (or dotted line to next UnitDivider)
+            if (nextNode != null && nextNode.section == node.section) {
                 val nextPos = ((pos + 1) % 4 + 4) % 4
                 val nextIsCurrent = nextNode.position == currentPosition
-                val nextNodeWidth = if (nextIsCurrent) 70.dp else 62.dp
+                val nextIsReview = nextNode.type == "REVIEW"
+                val nextNodeWidth = when {
+                    nextIsCurrent && !nextIsReview -> 70.dp
+                    nextIsReview -> 64.dp
+                    else -> 62.dp
+                }
                 val xNext = when (nextPos) {
                     0 -> 24.dp.toPx() + nextNodeWidth.toPx() / 2f
                     1 -> w - 24.dp.toPx() - nextNodeWidth.toPx() / 2f
                     else -> w / 2f
                 }
 
-                val thisIsDone = nodeState == NodeState.DONE
-                val exitColor = if (thisIsDone) Color(0xFFC8E6D4) else Color(0xFFD8D6CE)
-                val exitStroke = if (thisIsDone) {
-                    Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
-                } else {
-                    Stroke(
-                        width = 3.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())),
-                        cap = StrokeCap.Round
-                    )
-                }
+                val exitSolid = node.isPassed || nextIsCurrent
+                val exitColor = if (exitSolid) RoadmapLineDone else CheckInMissedBorder
+                val exitStroke = if (exitSolid) solidStroke else dottedStroke
 
                 val path = Path().apply {
                     moveTo(xCurrent, yCurrent)
@@ -734,18 +837,30 @@ fun RoadmapPathNode(
                     )
                 }
                 drawPath(path = path, color = exitColor, style = exitStroke)
+            } else if (nextNode != null && nextNode.section != node.section) {
+                // Dotted path between the last node of a unit and the next UnitDivider
+                val path = Path().apply {
+                    moveTo(xCurrent, yCurrent)
+                    val midY = (yCurrent + h) / 2f
+                    cubicTo(
+                        xCurrent, midY,
+                        w / 2f, midY,
+                        w / 2f, h
+                    )
+                }
+                drawPath(path = path, color = CheckInMissedBorder, style = dottedStroke)
             }
         }
 
-        // Floating Tiger Mascot companion in the emptiest space between consecutive nodes
+        // Floating Mascot companion in the emptiest space between consecutive nodes
         if (showMascot) {
             val nextPos = if (nextNode != null) {
                 ((nextNode.position % 4 + 4) % 4)
             } else {
                 ((pos + 1) % 4 + 4) % 4
             }
-            val (mascotAlignment, mascotPadding) = remember(pos, nextPos, isCurrent) {
-                calculateMascotPlacement(pos, nextPos, isCurrent)
+            val (mascotAlignment, mascotPadding) = remember(pos, nextPos, isWordCurrent) {
+                calculateMascotPlacement(pos, nextPos, isWordCurrent)
             }
             Box(
                 modifier = Modifier
@@ -769,7 +884,7 @@ fun RoadmapPathNode(
                 modifier = Modifier
                     .widthIn(max = 240.dp)
                     .graphicsLayer {
-                        if (isCurrent) {
+                        if (shouldBounce) {
                             translationY = bounceY.dp.toPx()
                         }
                     }
@@ -786,7 +901,7 @@ fun RoadmapPathNode(
                             elevationShadowColor = Color(0x4D1A7A4A),
                             onClick = open,
                             enabled = enabled,
-                            modifier = Modifier.semantics { stateDescription = label }
+                            modifier = Modifier.semantics { stateDescription = stateDesc }
                         ) {
                             Box(
                                 modifier = Modifier
@@ -826,7 +941,7 @@ fun RoadmapPathNode(
                             elevationShadowColor = Color(0x661A7A4A),
                             onClick = open,
                             enabled = enabled,
-                            modifier = Modifier.semantics { stateDescription = label }
+                            modifier = Modifier.semantics { stateDescription = stateDesc }
                         ) {
                             Box(
                                 modifier = Modifier
@@ -861,7 +976,7 @@ fun RoadmapPathNode(
                             elevationShadowColor = Color.Transparent,
                             onClick = open,
                             enabled = enabled,
-                            modifier = Modifier.semantics { stateDescription = label }
+                            modifier = Modifier.semantics { stateDescription = stateDesc }
                         ) {
                             Box(
                                 modifier = Modifier
@@ -874,59 +989,139 @@ fun RoadmapPathNode(
                         }
                     }
                     NodeState.REVIEW -> {
+                        val reviewBg = when {
+                            isReviewDone -> GoldFace
+                            isReviewAvailable -> Color.White
+                            else -> CheckInMissedBorder
+                        }
+                        val reviewShadow = when {
+                            isReviewDone -> GoldSymbol
+                            isReviewAvailable -> LessonShadow
+                            else -> Color(0xFFB4B2A9)
+                        }
+                        val reviewBorder = when {
+                            isReviewDone -> BorderStroke(2.5.dp, GoldRing)
+                            isReviewAvailable -> BorderStroke(2.5.dp, Primary)
+                            else -> null
+                        }
+                        val starColor = when {
+                            isReviewDone -> Color.White
+                            isReviewAvailable -> Primary
+                            else -> Color.White.copy(alpha = 0.85f)
+                        }
                         Node3DButton(
                             width = nodeWidth,
                             height = nodeHeight,
                             bottomShadowHeight = bottomShadow,
                             cornerRadius = cornerRadius,
-                            bottomShadowColor = Color(0xFFC8E6D4),
-                            elevationShadowColor = Color(0x261A7A4A),
+                            bottomShadowColor = reviewShadow,
+                            elevationShadowColor = if (isReviewAvailable) Color(0x261A7A4A) else Color.Transparent,
                             onClick = open,
                             enabled = enabled,
-                            modifier = Modifier.semantics { stateDescription = label }
+                            modifier = Modifier.semantics { stateDescription = stateDesc }
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(Color.White, RoundedCornerShape(cornerRadius))
-                                    .border(
-                                        BorderStroke(2.5.dp, Color(0xFF1A7A4A)),
-                                        RoundedCornerShape(cornerRadius)
+                                    .background(reviewBg, RoundedCornerShape(cornerRadius))
+                                    .then(
+                                        if (reviewBorder != null) {
+                                            Modifier.border(reviewBorder, RoundedCornerShape(cornerRadius))
+                                        } else {
+                                            Modifier
+                                        }
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
-                                ReviewStarIcon()
+                                ReviewStarIcon(
+                                    color = starColor,
+                                    animateRotation = isReviewAvailable
+                                )
                             }
                         }
                     }
                 }
 
                 // Node Details / Tooltip
-                if (isCurrent) {
-                    Spacer(Modifier.height(6.dp))
-                    CurrentNodeTooltip(
-                        node = node,
-                        enabled = enabled,
-                        onStart = open
-                    )
-                } else {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = node.title,
-                        maxLines = 1,
-                        style = TextStyle(
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (nodeState == NodeState.LOCKED) TextMuted else TextPrimary
+                when {
+                    isWordCurrent -> {
+                        Spacer(Modifier.height(6.dp))
+                        CurrentNodeTooltip(
+                            node = node,
+                            enabled = enabled,
+                            onStart = open
                         )
-                    )
-                    Text(
-                        text = if (node.type == "REVIEW") stringResource(R.string.roadmap_review_state, label) else label,
-                        style = TextStyle(
-                            fontSize = 11.sp,
-                            color = TextMuted
+                    }
+                    isReviewCurrent -> {
+                        Spacer(Modifier.height(6.dp))
+                        val n = reviewSummary?.totalWords ?: 0
+                        val k = reviewSummary?.newWords ?: 0
+                        val m = reviewSummary?.oldWords ?: 0
+                        CurrentNodeTooltip(
+                            node = node,
+                            enabled = enabled,
+                            onStart = open,
+                            line1Override = if (n > 0) "Ôn tập · $n từ" else "Ôn tập",
+                            line2Override = if (n > 0) "$k mới · $m cũ" else "Ôn tập nhóm"
                         )
-                    )
+                    }
+                    isReview -> {
+                        Spacer(Modifier.height(6.dp))
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "Ôn tập",
+                                style = TextStyle(
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = when {
+                                        isReviewLocked -> Color(0xFFA09E95)
+                                        isReviewDone -> GoldText
+                                        else -> Primary
+                                    }
+                                )
+                            )
+                            if (isReviewAvailable && reviewSummary != null && reviewSummary.totalWords > 0) {
+                                Text(
+                                    text = "${reviewSummary.totalWords} từ",
+                                    style = TextStyle(
+                                        fontSize = 10.sp,
+                                        color = MeaningLabel
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    nodeState == NodeState.DONE -> {
+                        val meaning = node.shortMeaning
+                            ?.takeIf { it.isNotBlank() }
+                            ?.replaceFirstChar { it.uppercase() }
+                        if (meaning != null) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = meaning,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.widthIn(max = 90.dp),
+                                style = TextStyle(
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = ToolbarTextColor
+                                )
+                            )
+                        }
+                        if (node.status == "SKIPPED") {
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "Đã biết",
+                                style = TextStyle(
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = RoadmapKnownTagText
+                                )
+                            )
+                        }
+                    }
                 }
             }
         }

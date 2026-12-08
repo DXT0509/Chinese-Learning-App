@@ -198,6 +198,15 @@ class LearnedWordsAndVocabularyViewModelTest {
             vm.onFilterChange(VocabularyFilter.MASTERED)
             assertEquals(listOf("1"), vm.state.value.items.map { it.wordId })
 
+            // Level filter: 3 (resets filter to ALL and filters exact mastery level)
+            vm.onLevelFilterChange(3)
+            assertEquals(3, vm.state.value.levelFilter)
+            assertEquals(VocabularyFilter.ALL, vm.state.value.filter)
+            assertEquals(listOf("4"), vm.state.value.items.map { it.wordId })
+            vm.onLevelFilterChange(null)
+            assertEquals(null, vm.state.value.levelFilter)
+            assertEquals(5, vm.state.value.items.size)
+
             // Search: tone-insensitive & spaceless pinyin, case-insensitive, Vietnamese accent-insensitive
             vm.onFilterChange(VocabularyFilter.ALL)
             vm.onQueryChange("NIHAO")

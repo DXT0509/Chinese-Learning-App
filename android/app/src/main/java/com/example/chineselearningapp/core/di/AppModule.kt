@@ -53,6 +53,21 @@ object AppModule {
         retrofit.create(com.example.chineselearningapp.core.network.HomeSystemsApi::class.java)
 
     @Provides @Singleton
+    fun speechApi(client: OkHttpClient): com.example.chineselearningapp.core.network.SpeechApi =
+        Retrofit.Builder()
+            .baseUrl(BuildConfig.API_BASE_URL)
+            .client(
+                client.newBuilder()
+                    .readTimeout(60, TimeUnit.SECONDS)
+                    .writeTimeout(30, TimeUnit.SECONDS)
+                    .callTimeout(60, TimeUnit.SECONDS)
+                    .build()
+            )
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(com.example.chineselearningapp.core.network.SpeechApi::class.java)
+
+    @Provides @Singleton
     fun client(): OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS)
         .callTimeout(15, TimeUnit.SECONDS).build()
@@ -67,6 +82,10 @@ object AppModule {
 
     @Provides
     fun vocabularyDao(database: LearningDatabase): VocabularyDao = database.vocabularyDao()
+
+    @Provides @Singleton
+    fun reviewSessionPlanner(): com.example.chineselearningapp.domain.review.ReviewSessionPlanner =
+        com.example.chineselearningapp.domain.review.ReviewSessionPlanner()
 }
 
 @Module
@@ -130,4 +149,9 @@ abstract class RepositoryModule {
     abstract fun mascot(
         implementation: com.example.chineselearningapp.feature.profile.data.DefaultMascotRepository,
     ): com.example.chineselearningapp.domain.repository.MascotRepository
+
+    @Binds @Singleton
+    abstract fun reviewPlanStore(
+        implementation: com.example.chineselearningapp.feature.roadmap.data.DataStoreReviewPlanStore,
+    ): com.example.chineselearningapp.domain.review.ReviewPlanStore
 }

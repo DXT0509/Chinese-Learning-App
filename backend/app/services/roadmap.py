@@ -145,6 +145,34 @@ class RoadmapService:
                 .limit(limit + 1)
             )
         ).all()
+        visible_rows = rows[:limit]
+        new_word_node_ids = [n.id for n, _, kind, _, _, _ in visible_rows if kind == "NEW_WORD"]
+        vocab_by_node: dict = {}
+        if new_word_node_ids:
+            vocab_rows = (
+                await self.session.execute(
+                    select(
+                        RoadmapVocabulary.node_version_id,
+                        VocabularyRevision.payload["pinyin"].astext,
+                        VocabularyRevision.payload["vietnamese_meanings"],
+                    )
+                    .join(
+                        VocabularyRevision,
+                        (VocabularyRevision.vocabulary_id == RoadmapVocabulary.vocabulary_id)
+                        & (VocabularyRevision.content_version == RoadmapVocabulary.content_version),
+                    )
+                    .where(RoadmapVocabulary.node_version_id.in_(new_word_node_ids))
+                )
+            ).all()
+            for node_ver_id, pinyin, meanings in vocab_rows:
+                if node_ver_id not in vocab_by_node:
+                    first_meaning = (
+                        meanings[0].strip()
+                        if isinstance(meanings, list) and meanings and isinstance(meanings[0], str)
+                        else None
+                    )
+                    vocab_by_node[node_ver_id] = (pinyin, first_meaning)
+
         return {
             "roadmap_version_id": identifier,
             "current_position": boundary,
@@ -171,8 +199,10 @@ class RoadmapService:
                     "available": boundary is None
                     or n.position <= boundary
                     or status in ("COMPLETED", "SKIPPED"),
+                    "pinyin": vocab_by_node.get(n.id, (None, None))[0],
+                    "short_meaning": vocab_by_node.get(n.id, (None, None))[1],
                 }
-                for n, status, kind, title, section, visual in rows[:limit]
+                for n, status, kind, title, section, visual in visible_rows
             ],
             "next_position": rows[limit - 1][0].position if len(rows) > limit else None,
         }

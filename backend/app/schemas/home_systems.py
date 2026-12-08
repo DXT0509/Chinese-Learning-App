@@ -85,6 +85,15 @@ class CheckInDayOut(BaseModel):
     state: CheckInDayStateEnum
 
 
+class CheckInMonthOut(BaseModel):
+    year: int
+    month: int
+    today: date
+    account_created_date: date
+    checked_dates: list[date]
+    gold_received: int
+
+
 class CheckInResultOut(BaseModel):
     status: CheckInStatusEnum
     date: date

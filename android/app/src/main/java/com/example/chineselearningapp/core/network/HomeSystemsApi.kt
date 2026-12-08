@@ -68,6 +68,15 @@ data class CheckInDayDto(
     val state: String,
 )
 
+data class CheckInMonthDto(
+    val year: Int,
+    val month: Int,
+    val today: String,
+    @SerializedName("account_created_date") val accountCreatedDate: String,
+    @SerializedName("checked_dates") val checkedDates: List<String>,
+    @SerializedName("gold_received") val goldReceived: Int,
+)
+
 data class CheckInResultDto(
     val status: String,
     val date: String,
@@ -142,6 +151,14 @@ interface HomeSystemsApi {
         @Header("Authorization") bearer: String,
         @Query("tz_offset_minutes") tzOffsetMinutes: Int,
     ): List<CheckInDayDto>
+
+    @GET("api/v1/me/check-in/month")
+    suspend fun checkInMonth(
+        @Header("Authorization") bearer: String,
+        @Query("year") year: Int,
+        @Query("month") month: Int,
+        @Query("tz_offset_minutes") tzOffsetMinutes: Int,
+    ): CheckInMonthDto
 
     @POST("api/v1/me/check-in")
     suspend fun checkInToday(

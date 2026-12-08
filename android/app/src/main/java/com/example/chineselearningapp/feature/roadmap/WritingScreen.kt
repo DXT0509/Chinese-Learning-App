@@ -52,6 +52,9 @@ import androidx.compose.ui.unit.sp
 import com.example.chineselearningapp.R
 import com.example.chineselearningapp.core.datastore.AppPreferences
 import com.example.chineselearningapp.core.designsystem.*
+import com.example.chineselearningapp.domain.model.LessonEnrichment
+import com.example.chineselearningapp.domain.model.RoadmapMedia
+import com.example.chineselearningapp.feature.dictionary.handwriting.HandwritingStroke
 import kotlin.random.Random
 
 enum class WritingMode { Guided, Independent }
@@ -75,24 +78,175 @@ internal fun WritingScreen(
     onCheck: (() -> Unit)? = null,
     allowMissingGuide: Boolean = false
 ) {
-    val context = LocalContext.current
-    val appPreferences = remember(context) { AppPreferences(context.applicationContext) }
-    val audioVolume by appPreferences.audioVolume.collectAsState(initial = 1.0f)
-    val feedbackPlayer = rememberWritingFeedbackPlayer { audioVolume }
-
     val lesson = checkNotNull(state.lesson)
     val word = lesson.words.getOrNull(state.wordIndex) ?: return
     val activity = state.activity
     val mode = writingMode ?: if (activity?.kind == "STROKE_ORDER") WritingMode.Guided else WritingMode.Independent
     val guided = mode == WritingMode.Guided
 
-    val strokeData = remember(word.simplified) {
-        StrokeDataLoader.load(context, word.simplified)
+    fun handleBack() {
+        if (state.busy || state.deliveryPending || state.drawing) return
+        if (onBack != null) { onBack(); return }
+        val previous = lesson.activities.indexOfFirst { it.kind == if (guided) "COMPONENTS" else "STROKE_ORDER" }
+        if (previous >= 0) model.chooseActivity(previous) else model.leave()
+    }
+
+    WritingScreenContent(
+        hanzi = word.simplified,
+        pinyin = word.pinyin,
+        meaning = shortenMeaning(word.meanings),
+        guided = guided,
+        strokes = state.strokes,
+        drawing = state.drawing,
+        busy = state.busy,
+        deliveryPending = state.deliveryPending,
+        recognizing = state.recognizing,
+        writingResult = state.writingResult,
+        writingFeedbackId = state.writingFeedbackId,
+        errorResId = state.error,
+        progress = if (guided) 2f / 9f else 3f / 9f,
+        strokeOrderMedia = lesson.strokeOrder,
+        loadMedia = model::media,
+        onBeginStroke = model::beginStroke,
+        onEndStroke = model::endStroke,
+        onUndo = model::undo,
+        onClearInk = model::clearInk,
+        onCheck = onCheck ?: model::checkWriting,
+        onClearWritingResult = model::clearWritingResult,
+        onContinue = {
+            if (onContinue != null) {
+                onContinue()
+            } else if (guided) {
+                if (activity != null && (state.accepted[activity.id]?.size ?: 0) < activity.repetitions) model.acknowledge()
+                else lesson.activities.indexOfFirst { it.kind == "HANDWRITING" }.takeIf { it >= 0 }?.let(model::chooseActivity)
+            } else {
+                lesson.activities.indexOfFirst { it.kind == "QUIZ" || it.kind == "PRONUNCIATION" }.takeIf { it >= 0 }?.let(model::chooseActivity)
+            }
+        },
+        onSkip = onSkip,
+        onBack = ::handleBack,
+        onRetryError = if (state.error == R.string.roadmap_recognition_error) onCheck ?: model::checkWriting else model::retry,
+        onKnownWord = model::markWordKnown,
+        onLeaveLesson = model::leaveLesson,
+        showKnownWordOption = true,
+        leaveOptionText = "Rời bài học",
+        leaveOptionSubtitle = "Chưa tính hoàn thành",
+        leaveDialogTitle = "Rời bài học?",
+        leaveDialogMessage = "Tiến độ bài này sẽ không được lưu."
+    )
+}
+
+@Composable
+internal fun WritingScreen3B(
+    hanzi: String,
+    pinyin: String,
+    meaning: String,
+    strokes: List<HandwritingStroke>,
+    drawing: Boolean,
+    recognizing: Boolean,
+    writingResult: Boolean?,
+    writingFeedbackId: Int,
+    errorResId: Int?,
+    progress: Float,
+    onBeginStroke: () -> Unit,
+    onEndStroke: (HandwritingStroke?) -> Unit,
+    onUndo: () -> Unit,
+    onClearInk: () -> Unit,
+    onCheck: () -> Unit,
+    onClearWritingResult: () -> Unit,
+    onContinue: () -> Unit,
+    onSkip: () -> Unit,
+    onBack: () -> Unit,
+    onLeaveLesson: () -> Unit,
+    showKnownWordOption: Boolean = false,
+    leaveOptionText: String = "Rời phiên luyện",
+    leaveOptionSubtitle: String = "Không ảnh hưởng lịch ôn",
+    leaveDialogTitle: String = "Rời phiên luyện?",
+    leaveDialogMessage: String = "Rời giữa chừng sẽ không mất gì và không ảnh hưởng lịch ôn tập."
+) {
+    WritingScreenContent(
+        hanzi = hanzi,
+        pinyin = pinyin,
+        meaning = meaning,
+        guided = false,
+        strokes = strokes,
+        drawing = drawing,
+        busy = false,
+        deliveryPending = false,
+        recognizing = recognizing,
+        writingResult = writingResult,
+        writingFeedbackId = writingFeedbackId,
+        errorResId = errorResId,
+        progress = progress,
+        strokeOrderMedia = null,
+        loadMedia = null,
+        onBeginStroke = onBeginStroke,
+        onEndStroke = onEndStroke,
+        onUndo = onUndo,
+        onClearInk = onClearInk,
+        onCheck = onCheck,
+        onClearWritingResult = onClearWritingResult,
+        onContinue = onContinue,
+        onSkip = onSkip,
+        onBack = onBack,
+        onRetryError = onCheck,
+        onKnownWord = {},
+        onLeaveLesson = onLeaveLesson,
+        showKnownWordOption = showKnownWordOption,
+        leaveOptionText = leaveOptionText,
+        leaveOptionSubtitle = leaveOptionSubtitle,
+        leaveDialogTitle = leaveDialogTitle,
+        leaveDialogMessage = leaveDialogMessage
+    )
+}
+
+@Composable
+private fun WritingScreenContent(
+    hanzi: String,
+    pinyin: String,
+    meaning: String,
+    guided: Boolean,
+    strokes: List<HandwritingStroke>,
+    drawing: Boolean,
+    busy: Boolean,
+    deliveryPending: Boolean,
+    recognizing: Boolean,
+    writingResult: Boolean?,
+    writingFeedbackId: Int,
+    errorResId: Int?,
+    progress: Float,
+    strokeOrderMedia: LessonEnrichment?,
+    loadMedia: (suspend (String) -> RoadmapMedia)?,
+    onBeginStroke: () -> Unit,
+    onEndStroke: (HandwritingStroke?) -> Unit,
+    onUndo: () -> Unit,
+    onClearInk: () -> Unit,
+    onCheck: () -> Unit,
+    onClearWritingResult: () -> Unit,
+    onContinue: () -> Unit,
+    onSkip: () -> Unit,
+    onBack: () -> Unit,
+    onRetryError: () -> Unit,
+    onKnownWord: () -> Unit,
+    onLeaveLesson: () -> Unit,
+    showKnownWordOption: Boolean,
+    leaveOptionText: String,
+    leaveOptionSubtitle: String,
+    leaveDialogTitle: String,
+    leaveDialogMessage: String
+) {
+    val context = LocalContext.current
+    val appPreferences = remember(context) { AppPreferences(context.applicationContext) }
+    val audioVolume by appPreferences.audioVolume.collectAsState(initial = 1.0f)
+    val feedbackPlayer = rememberWritingFeedbackPlayer { audioVolume }
+
+    val strokeData = remember(hanzi) {
+        StrokeDataLoader.load(context, hanzi)
     }
 
     var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
-    var replayCount by remember(word.simplified) { mutableIntStateOf(0) }
-    var failCount by rememberSaveable(word.simplified, mode) { mutableIntStateOf(0) }
+    var replayCount by remember(hanzi) { mutableIntStateOf(0) }
+    var failCount by rememberSaveable(hanzi, guided) { mutableIntStateOf(0) }
 
     // Banner texts (picked randomly without consecutive duplicates)
     var lastCorrectIdx by remember { mutableIntStateOf(-1) }
@@ -112,11 +266,11 @@ internal fun WritingScreen(
     var canvasCenter by remember { mutableStateOf(Offset.Zero) }
 
     val isBannerShowing = showSuccessBanner || showErrorBanner
-    val enabled = !state.busy && !state.deliveryPending && !state.recognizing && !isBannerShowing
+    val enabled = !busy && !deliveryPending && !recognizing && !isBannerShowing
 
     // Trigger effects on recognition result
-    LaunchedEffect(state.writingResult, state.writingFeedbackId) {
-        if (state.writingResult == true) {
+    LaunchedEffect(writingResult, writingFeedbackId) {
+        if (writingResult == true) {
             showErrorBanner = false
             showSuccessBanner = true
             // Pick random title & subtitle
@@ -144,7 +298,7 @@ internal fun WritingScreen(
                 1f,
                 animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing)
             )
-        } else if (state.writingResult == false) {
+        } else if (writingResult == false) {
             failCount++
             showSuccessBanner = false
             showErrorBanner = true
@@ -187,20 +341,13 @@ internal fun WritingScreen(
     }
 
     // Reset stroke color when ink is cleared
-    LaunchedEffect(state.strokes.isEmpty()) {
-        if (state.strokes.isEmpty()) {
+    LaunchedEffect(strokes.isEmpty()) {
+        if (strokes.isEmpty()) {
             strokeColorAnim.snapTo(Color(0xFF1A1A18))
         }
     }
 
-    fun handleBack() {
-        if (state.busy || state.deliveryPending || state.drawing) return
-        if (onBack != null) { onBack(); return }
-        val previous = lesson.activities.indexOfFirst { it.kind == if (guided) "COMPONENTS" else "STROKE_ORDER" }
-        if (previous >= 0) model.chooseActivity(previous) else model.leave()
-    }
-
-    BackHandler { handleBack() }
+    BackHandler { onBack() }
 
     Box(
         Modifier
@@ -222,17 +369,16 @@ internal fun WritingScreen(
                     .weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // 1. LessonTopBar: scene 3A = 2/9, 3B = 3/9
-                val sceneProgress = if (guided) 2f / 9f else 3f / 9f
+                // 1. LessonTopBar
                 LessonTopBar(
-                    progress = sceneProgress,
+                    progress = progress,
                     canGoBack = true,
-                    onBack = ::handleBack,
+                    onBack = onBack,
                     onSettings = { showSettingsSheet = true }
                 )
 
-                RoadmapError(state.error, if (state.error == R.string.roadmap_recognition_error) onCheck ?: model::checkWriting else model::retry)
-                if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                RoadmapError(errorResId, onRetryError)
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
 
                 // Main body column
                 Column(
@@ -284,11 +430,11 @@ internal fun WritingScreen(
                                             size = 128.dp,
                                             modifier = Modifier.testTag("writing_stroke_order")
                                         )
-                                    } else if (lesson.strokeOrder.available) {
+                                    } else if (strokeOrderMedia?.available == true && loadMedia != null) {
                                         // Fallback to original GIF at 1x
                                         ReviewedAsset(
-                                            lesson.strokeOrder,
-                                            model::media,
+                                            strokeOrderMedia,
+                                            loadMedia,
                                             animationControls = true,
                                             showPlaybackControls = false,
                                             replayRequest = replayCount,
@@ -363,7 +509,7 @@ internal fun WritingScreen(
                                 border = BorderStroke(1.5.dp, PinyinBorder)
                             ) {
                                 Text(
-                                    text = word.pinyin,
+                                    text = pinyin,
                                     color = PrimaryDark,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Medium,
@@ -371,7 +517,7 @@ internal fun WritingScreen(
                                 )
                             }
                             Text(
-                                text = shortenMeaning(word.meanings),
+                                text = meaning,
                                 color = TextSecondary,
                                 fontSize = 14.sp,
                                 modifier = Modifier.weight(1f)
@@ -462,12 +608,12 @@ internal fun WritingScreen(
                                     alpha = ghostAlpha,
                                     modifier = Modifier.fillMaxSize().padding(18.dp)
                                 )
-                            } else if (ghostAlpha > 0f && word.simplified.isNotEmpty()) {
+                            } else if (ghostAlpha > 0f && hanzi.isNotEmpty()) {
                                 val minDimension = if (maxWidth < maxHeight) maxWidth else maxHeight
                                 val density = LocalDensity.current
                                 val fontSize = with(density) { (minDimension * 0.75f).toSp() }
                                 Text(
-                                    text = word.simplified,
+                                    text = hanzi,
                                     fontSize = fontSize,
                                     color = TextPrimary.copy(alpha = ghostAlpha),
                                     textAlign = TextAlign.Center
@@ -476,10 +622,10 @@ internal fun WritingScreen(
 
                             // Drawing canvas
                             DrawingCanvas(
-                                strokes = state.strokes,
+                                strokes = strokes,
                                 enabled = enabled && !isBannerShowing,
-                                onBeginStroke = model::beginStroke,
-                                onCompleteStroke = model::endStroke,
+                                onBeginStroke = onBeginStroke,
+                                onCompleteStroke = onEndStroke,
                                 guideCharacter = null,
                                 showGrid = false, // already rendered TianZiGe grid
                                 strokeColor = strokeColorAnim.value,
@@ -501,15 +647,15 @@ internal fun WritingScreen(
                         WritingToolbarButton(
                             text = "Hoàn tác",
                             icon = { UndoVectorIcon(tint = ToolbarTextColor) },
-                            onClick = model::undo,
-                            enabled = enabled && !state.drawing && state.strokes.isNotEmpty(),
+                            onClick = onUndo,
+                            enabled = enabled && !drawing && strokes.isNotEmpty(),
                             modifier = Modifier.weight(1f)
                         )
                         WritingToolbarButton(
                             text = "Xóa hết",
                             icon = { TrashVectorIcon(tint = ToolbarTextColor) },
-                            onClick = model::clearInk,
-                            enabled = enabled && !state.drawing && state.strokes.isNotEmpty(),
+                            onClick = onClearInk,
+                            enabled = enabled && !drawing && strokes.isNotEmpty(),
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -536,12 +682,10 @@ internal fun WritingScreen(
                     }
                     MascotBubble(message = mascotMessage)
 
-                    val canCheck = enabled && !state.drawing && state.strokes.isNotEmpty()
+                    val canCheck = enabled && !drawing && strokes.isNotEmpty()
                     LessonPrimary3DButton(
                         text = "Kiểm tra",
-                        onClick = {
-                            (onCheck ?: model::checkWriting).invoke()
-                        },
+                        onClick = onCheck,
                         enabled = canCheck,
                         modifier = Modifier.testTag("writing_check_button")
                     )
@@ -568,15 +712,8 @@ internal fun WritingScreen(
                             buttonText = "Tiếp tục",
                             onButton = {
                                 showSuccessBanner = false
-                                model.clearWritingResult()
-                                if (onContinue != null) {
-                                    onContinue()
-                                } else if (guided) {
-                                    if (activity != null && (state.accepted[activity.id]?.size ?: 0) < activity.repetitions) model.acknowledge()
-                                    else lesson.activities.indexOfFirst { it.kind == "HANDWRITING" }.takeIf { it >= 0 }?.let(model::chooseActivity)
-                                } else {
-                                    lesson.activities.indexOfFirst { it.kind == "QUIZ" || it.kind == "PRONUNCIATION" }.takeIf { it >= 0 }?.let(model::chooseActivity)
-                                }
+                                onClearWritingResult()
+                                onContinue()
                             }
                         )
                     } else if (showErrorBanner) {
@@ -587,8 +724,16 @@ internal fun WritingScreen(
                             buttonText = "Viết lại",
                             onButton = {
                                 showErrorBanner = false
-                                model.clearInk()
-                            }
+                                onClearInk()
+                            },
+                            secondaryText = if (!guided && failCount >= 3) "Bỏ qua câu này" else null,
+                            onSecondary = if (!guided && failCount >= 3) {
+                                {
+                                    showErrorBanner = false
+                                    onClearWritingResult()
+                                    onSkip()
+                                }
+                            } else null
                         )
                     }
                 }
@@ -606,13 +751,18 @@ internal fun WritingScreen(
             LessonSettingsSheet(
                 onKnownWord = {
                     showSettingsSheet = false
-                    model.markWordKnown()
+                    onKnownWord()
                 },
                 onLeaveLesson = {
                     showSettingsSheet = false
-                    model.leaveLesson()
+                    onLeaveLesson()
                 },
-                onDismiss = { showSettingsSheet = false }
+                onDismiss = { showSettingsSheet = false },
+                showKnownWordOption = showKnownWordOption,
+                leaveOptionText = leaveOptionText,
+                leaveOptionSubtitle = leaveOptionSubtitle,
+                leaveDialogTitle = leaveDialogTitle,
+                leaveDialogMessage = leaveDialogMessage
             )
         }
     }

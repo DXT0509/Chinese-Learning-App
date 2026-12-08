@@ -7,6 +7,7 @@ from app.dependencies.authentication import Database, current_user_id
 from app.schemas.home_systems import (
     AddXpIn,
     CheckInDayOut,
+    CheckInMonthOut,
     CheckInResultOut,
     GoldBalanceOut,
     GoldMutationIn,
@@ -75,6 +76,19 @@ async def spend_gold(body: GoldMutationIn, owner: Owner, session: Database):
 @router.get("/check-in/week", response_model=list[CheckInDayOut])
 async def check_in_week(owner: Owner, session: Database, tz_offset_minutes: TzOffset = 0):
     return await HomeSystemsService(session).get_check_in_week(owner, tz_offset_minutes)
+
+
+@router.get("/check-in/month", response_model=CheckInMonthOut)
+async def check_in_month(
+    owner: Owner,
+    session: Database,
+    year: int = Query(ge=2000, le=2100),
+    month: int = Query(ge=1, le=12),
+    tz_offset_minutes: TzOffset = 0,
+):
+    return await HomeSystemsService(session).get_check_in_month(
+        owner, year, month, tz_offset_minutes
+    )
 
 
 @router.post("/check-in", response_model=CheckInResultOut)

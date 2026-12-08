@@ -114,6 +114,25 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    fun observeMonth(yearMonth: com.example.chineselearningapp.domain.model.YearMonth) =
+        checkInRepository.observeMonth(yearMonth)
+
+    fun goldReceivedInMonth(yearMonth: com.example.chineselearningapp.domain.model.YearMonth) =
+        checkInRepository.goldReceivedInMonth(yearMonth)
+
+    val earliestMonth = checkInRepository.earliestMonth
+
+    fun refreshMonth(yearMonth: com.example.chineselearningapp.domain.model.YearMonth) {
+        viewModelScope.launch {
+            try {
+                checkInRepository.refreshMonth(yearMonth)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     fun checkInToday() {
         if (checkingIn.value || state.value.isCheckedInToday) return
         checkingIn.value = true

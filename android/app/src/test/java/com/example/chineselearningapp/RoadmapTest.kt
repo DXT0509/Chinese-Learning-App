@@ -309,6 +309,17 @@ class RoadmapTest {
         // A different pinned node cannot accidentally reuse cached NEW_WORD content.
         vm.open(node(1)); advanceUntilIdle(); vm.skip(); advanceUntilIdle(); assertEquals(1, repo.skips)
     }
+    @Test fun markWordKnownSetsSkippedCompletionAndContinuePathExitsToRoadmap() = check {
+        val repo = FakeRoadmap(); val vm = RoadmapViewModel(repo, SavedStateHandle(), "alice")
+        advanceUntilIdle(); vm.open(node()); advanceUntilIdle()
+        vm.markWordKnown(); advanceUntilIdle()
+        assertEquals(1, repo.skips)
+        assertEquals("SKIPPED", vm.state.value.completion?.status)
+        assertEquals(0, vm.state.value.completion?.exp)
+        vm.continuePath(); advanceUntilIdle()
+        assertNull(vm.state.value.lesson)
+        assertNull(vm.state.value.completion)
+    }
     @Test fun replayUsesStableUuidAndNeverPresentsAnotherReward() = check {
         val repo = FakeRoadmap().apply { completed = true; accepted["INTRODUCTION"] = setOf(0) }
         val saved = SavedStateHandle(); val vm = RoadmapViewModel(repo, saved, "alice")

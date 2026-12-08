@@ -15,10 +15,20 @@ interface RoadmapApi {
     @POST("api/v1/roadmap-runs/{id}/complete") suspend fun complete(@Header("Authorization") auth: String, @Path("id") id: String): RoadmapCompletionDto
     @GET("api/v1/roadmap-nodes/{id}/assets/{asset}") suspend fun media(@Header("Authorization") auth: String, @Path("id") id: String, @Path("asset") asset: String): ResponseBody
 }
-data class RoadmapDto(val id: String, @SerializedName("version_id") val versionId: String, val title: String)
+data class RoadmapDto(val id: String, @SerializedName("version_id") val versionId: String, val title: String, @SerializedName("unit_title") val unitTitle: String? = null)
 data class RoadmapCatalogDto(val items: List<RoadmapDto>, @SerializedName("next_offset") val nextOffset: Int?)
-data class RoadmapNodeDto(val id: String, @SerializedName("node_version_id") val versionId: String, val position: Int,
-    @SerializedName("node_type") val type: String, val title: String, val section: String, val status: String, val available: Boolean)
+data class RoadmapNodeDto(
+    val id: String,
+    @SerializedName("node_version_id") val versionId: String,
+    val position: Int,
+    @SerializedName("node_type") val type: String,
+    val title: String,
+    val section: String,
+    val status: String,
+    val available: Boolean,
+    val pinyin: String? = null,
+    @SerializedName("short_meaning") val shortMeaning: String? = null
+)
 data class RoadmapPageDto(@SerializedName("roadmap_version_id") val versionId: String, val items: List<RoadmapNodeDto>,
     @SerializedName("next_position") val nextPosition: Int?, @SerializedName("current_position") val currentPosition: Int?,
     @SerializedName("section_positions") val sections: Map<String, Int>?)

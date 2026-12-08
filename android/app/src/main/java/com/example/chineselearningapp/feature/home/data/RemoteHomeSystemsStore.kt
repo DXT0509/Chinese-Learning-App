@@ -7,6 +7,7 @@ import com.example.chineselearningapp.core.network.HomeStateDto
 import com.example.chineselearningapp.core.network.HomeSystemsApi
 import com.example.chineselearningapp.core.network.LevelStateDto
 import com.example.chineselearningapp.core.network.StreakDisplayDto
+import com.example.chineselearningapp.domain.model.CalendarDay
 import com.example.chineselearningapp.domain.model.CheckInDay
 import com.example.chineselearningapp.domain.model.CheckInDayState
 import com.example.chineselearningapp.domain.model.CheckInResult
@@ -15,9 +16,13 @@ import com.example.chineselearningapp.domain.model.GoldTransaction
 import com.example.chineselearningapp.domain.model.LevelState
 import com.example.chineselearningapp.domain.model.LevelUpResult
 import com.example.chineselearningapp.domain.model.LocalDate
+import com.example.chineselearningapp.domain.model.LocalDateProvider
 import com.example.chineselearningapp.domain.model.StreakDisplay
 import com.example.chineselearningapp.domain.model.StreakIncrementEvent
 import com.example.chineselearningapp.domain.model.StreakState
+import com.example.chineselearningapp.domain.model.YearMonth
+import com.example.chineselearningapp.domain.model.buildCalendarDays
+import com.example.chineselearningapp.domain.model.yearMonth
 import com.example.chineselearningapp.domain.repository.CheckInRepository
 import com.example.chineselearningapp.domain.repository.GoldRepository
 import com.example.chineselearningapp.domain.repository.LevelRepository
@@ -34,6 +39,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 
 @Singleton
 class RemoteHomeSystemsStore @Inject constructor(
@@ -49,6 +56,13 @@ class RemoteHomeSystemsStore @Inject constructor(
     val goldTransactions = MutableStateFlow<List<GoldTransaction>>(emptyList())
     val checkInWeek = MutableStateFlow<List<CheckInDay>>(emptyList())
     val completedLessonsCount = MutableStateFlow(0)
+    val earliestMonth = MutableStateFlow<YearMonth?>(null)
+    val monthSnapshots = MutableStateFlow<Map<YearMonth, CheckInMonthSnapshot>>(emptyMap())
+
+    data class CheckInMonthSnapshot(
+        val days: List<CalendarDay>,
+        val goldReceived: Int,
+    )
 
     private val mutableStreakEvents = MutableSharedFlow<StreakIncrementEvent>(extraBufferCapacity = 4)
     val streakIncrementEvents: SharedFlow<StreakIncrementEvent> = mutableStreakEvents.asSharedFlow()
@@ -64,6 +78,8 @@ class RemoteHomeSystemsStore @Inject constructor(
         goldTransactions.value = emptyList()
         checkInWeek.value = emptyList()
         completedLessonsCount.value = 0
+        earliestMonth.value = null
+        monthSnapshots.value = emptyMap()
     }
 
     suspend fun bindAndRefresh(userId: String?) {
@@ -198,14 +214,69 @@ class RemoteCheckInRepository @Inject constructor(
     private val api: HomeSystemsApi,
     private val session: RemoteSessionRepository,
     private val store: RemoteHomeSystemsStore,
+    private val localDateProvider: LocalDateProvider = com.example.chineselearningapp.core.time.SystemLocalDateProvider(),
 ) : CheckInRepository {
+    override val earliestMonth: Flow<YearMonth> = store.earliestMonth.filterNotNull()
+
     override fun observeWeek(): Flow<List<CheckInDay>> = store.checkInWeek.asStateFlow()
+
+    override fun observeMonth(yearMonth: YearMonth): Flow<List<CalendarDay>> =
+        store.monthSnapshots.map { snapshots ->
+            snapshots[yearMonth]?.days ?: buildCalendarDays(
+                yearMonth = yearMonth,
+                today = localDateProvider.today(),
+                accountCreatedDate = null,
+                checkedDates = emptySet(),
+            )
+        }
+
+    override fun goldReceivedInMonth(yearMonth: YearMonth): Flow<Int> =
+        store.monthSnapshots.map { snapshots -> snapshots[yearMonth]?.goldReceived ?: 0 }
+
+    override suspend fun refreshMonth(yearMonth: YearMonth) {
+        val dto = session.authorized {
+            api.checkInMonth(it, yearMonth.year, yearMonth.month, store.tzOffsetMinutes())
+        }
+        val accountCreatedDate = LocalDate.parse(dto.accountCreatedDate)
+        store.earliestMonth.value = accountCreatedDate.yearMonth
+        val today = localDateProvider.today()
+        val checkedSet = dto.checkedDates.map(LocalDate::parse).toSet()
+        val days = buildCalendarDays(
+            yearMonth = yearMonth,
+            today = today,
+            accountCreatedDate = accountCreatedDate,
+            checkedDates = checkedSet,
+        )
+        store.monthSnapshots.value = store.monthSnapshots.value + (
+            yearMonth to RemoteHomeSystemsStore.CheckInMonthSnapshot(
+                days = days,
+                goldReceived = dto.goldReceived,
+            )
+        )
+    }
 
     override suspend fun checkInToday(): CheckInResult {
         val dto = session.authorized { api.checkInToday(it, store.tzOffsetMinutes()) }
         store.goldBalance.value = dto.balance
         store.checkInWeek.value = dto.week.map { it.toDomain() }
         val date = LocalDate.parse(dto.date)
+        if (dto.status == "CHECKED_IN" || dto.status == "ALREADY_CHECKED_IN") {
+            val ym = date.yearMonth
+            val existing = store.monthSnapshots.value[ym]
+            if (existing != null) {
+                val updatedDays = existing.days.map { day ->
+                    if (day.date == date) day.copy(state = com.example.chineselearningapp.domain.model.CalendarDayState.TODAY_DONE)
+                    else day
+                }
+                val addedGold = if (dto.status == "CHECKED_IN") dto.goldAwarded else 0
+                store.monthSnapshots.value = store.monthSnapshots.value + (
+                    ym to existing.copy(
+                        days = updatedDays,
+                        goldReceived = existing.goldReceived + addedGold,
+                    )
+                )
+            }
+        }
         return when (dto.status) {
             "CHECKED_IN" -> CheckInResult.CheckedIn(date = date, goldAwarded = dto.goldAwarded)
             "ALREADY_CHECKED_IN" -> CheckInResult.AlreadyCheckedIn(date = date)

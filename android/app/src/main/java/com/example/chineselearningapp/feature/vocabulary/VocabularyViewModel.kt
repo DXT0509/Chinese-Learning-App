@@ -28,6 +28,7 @@ enum class VocabularySort(val label: String) {
 data class VocabularyUiState(
     val query: String = "",
     val filter: VocabularyFilter = VocabularyFilter.ALL,
+    val levelFilter: Int? = null,
     val sort: VocabularySort = VocabularySort.RECENT,
     val items: List<LearnedWord> = emptyList(),
     val totalCount: Int = 0,
@@ -47,6 +48,7 @@ class VocabularyViewModel(
             filter = savedState.get<String>(KEY_FILTER)
                 ?.let { name -> VocabularyFilter.entries.firstOrNull { it.name == name } }
                 ?: VocabularyFilter.ALL,
+            levelFilter = savedState.get<Int>(KEY_LEVEL_FILTER)?.takeIf { it in 0..5 },
             sort = savedState.get<String>(KEY_SORT)
                 ?.let { name -> VocabularySort.entries.firstOrNull { it.name == name } }
                 ?: VocabularySort.RECENT
@@ -81,6 +83,16 @@ class VocabularyViewModel(
         recompute()
     }
 
+    fun onLevelFilterChange(level: Int?) {
+        val normalized = level?.takeIf { it in 0..5 }
+        val nextFilter = if (normalized != null) VocabularyFilter.ALL else mutableState.value.filter
+        if (normalized == mutableState.value.levelFilter && nextFilter == mutableState.value.filter) return
+        savedState[KEY_LEVEL_FILTER] = normalized
+        savedState[KEY_FILTER] = nextFilter.name
+        mutableState.value = mutableState.value.copy(levelFilter = normalized, filter = nextFilter)
+        recompute()
+    }
+
     fun onSortChange(sort: VocabularySort) {
         if (sort == mutableState.value.sort) return
         savedState[KEY_SORT] = sort.name
@@ -91,7 +103,12 @@ class VocabularyViewModel(
     fun clearFilters() {
         savedState[KEY_QUERY] = ""
         savedState[KEY_FILTER] = VocabularyFilter.ALL.name
-        mutableState.value = mutableState.value.copy(query = "", filter = VocabularyFilter.ALL)
+        savedState[KEY_LEVEL_FILTER] = null
+        mutableState.value = mutableState.value.copy(
+            query = "",
+            filter = VocabularyFilter.ALL,
+            levelFilter = null
+        )
         recompute()
     }
 
@@ -120,6 +137,7 @@ class VocabularyViewModel(
             words = allWords,
             query = current.query,
             filter = current.filter,
+            levelFilter = current.levelFilter,
             sort = current.sort
         )
         mutableState.value = current.copy(
@@ -131,6 +149,7 @@ class VocabularyViewModel(
     private companion object {
         const val KEY_QUERY = "vocabulary_query"
         const val KEY_FILTER = "vocabulary_filter"
+        const val KEY_LEVEL_FILTER = "vocabulary_level_filter"
         const val KEY_SORT = "vocabulary_sort"
     }
 }
@@ -139,18 +158,24 @@ internal fun filterAndSortLearnedWords(
     words: List<LearnedWord>,
     query: String,
     filter: VocabularyFilter,
-    sort: VocabularySort = VocabularySort.RECENT
+    sort: VocabularySort = VocabularySort.RECENT,
+    levelFilter: Int? = null
 ): List<LearnedWord> {
     val byFilter = when (filter) {
         VocabularyFilter.ALL -> words
         VocabularyFilter.LEARNING -> words.filter { it.level in 0..4 }
         VocabularyFilter.MASTERED -> words.filter { it.level >= 5 }
     }
+    val byLevel = if (levelFilter != null) {
+        byFilter.filter { it.level == levelFilter }
+    } else {
+        byFilter
+    }
     val trimmed = query.trim()
     val byQuery = if (trimmed.isEmpty()) {
-        byFilter
+        byLevel
     } else {
-        byFilter.filter { matchesLearnedWord(it, trimmed) }
+        byLevel.filter { matchesLearnedWord(it, trimmed) }
     }
     val comparator = when (sort) {
         VocabularySort.RECENT ->

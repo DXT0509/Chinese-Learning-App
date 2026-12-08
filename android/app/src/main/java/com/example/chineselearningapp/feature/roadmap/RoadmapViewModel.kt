@@ -324,11 +324,11 @@ class RoadmapViewModel(private val repository: RoadmapRepository, private val sa
     }
     fun markWordKnown() {
         val lesson = state.value.lesson ?: return
-        if (state.value.busy) return
+        if (lesson.type != "NEW_WORD" || state.value.run?.completed == true || state.value.completion != null) return
         task(::markWordKnown) {
-            repository.skip(lesson.nodeVersionId)
-            saved.remove<String>(prefix + "completion")
-            leaveInternal(jumpToCurrent = true)
+            val result = repository.skip(lesson.nodeVersionId)
+            saved[prefix + "completion"] = gson.toJson(result)
+            change { it.copy(completion = result) }
         }
     }
     fun leaveLesson() = leave()

@@ -378,6 +378,12 @@ fun LessonSettingsSheet(
     onLeaveLesson: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    title: String = "Cài đặt bài học",
+    showKnownWordOption: Boolean = true,
+    leaveOptionText: String = "Rời bài học",
+    leaveOptionSubtitle: String = "Chưa tính hoàn thành",
+    leaveDialogTitle: String = "Rời bài học?",
+    leaveDialogMessage: String = "Tiến độ bài này sẽ không được lưu.",
 ) {
     val context = LocalContext.current
     val appPreferences = remember(context) { AppPreferences(context.applicationContext) }
@@ -518,7 +524,7 @@ fun LessonSettingsSheet(
 
                 // 1. Tiêu đề "Cài đặt bài học": 15sp weight 500, margin bottom 10dp
                 Text(
-                    text = "Cài đặt bài học",
+                    text = title,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
                     color = TextPrimary
@@ -597,39 +603,41 @@ fun LessonSettingsSheet(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                if (showKnownWordOption) {
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                // 3. Option "Tôi đã biết từ này": nền #e8f5ee, viền 2dp #b9dfc9, bo 14dp, padding 11x12dp, gap 10dp, chữ #0f5533
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(PinyinBg, RoundedCornerShape(14.dp))
-                        .border(2.dp, PinyinBorder, RoundedCornerShape(14.dp))
-                        .clickable { showKnownWordDialog = true }
-                        .padding(horizontal = 12.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    // Icon dấu tích 20dp
-                    CheckCircleIcon(
-                        tint = PrimaryDark,
-                        modifier = Modifier.size(20.dp)
-                    )
-
-                    Column(
-                        modifier = Modifier.weight(1f)
+                    // 3. Option "Tôi đã biết từ này": nền #e8f5ee, viền 2dp #b9dfc9, bo 14dp, padding 11x12dp, gap 10dp, chữ #0f5533
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(PinyinBg, RoundedCornerShape(14.dp))
+                            .border(2.dp, PinyinBorder, RoundedCornerShape(14.dp))
+                            .clickable { showKnownWordDialog = true }
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = "Tôi đã biết từ này",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = PrimaryDark
+                        // Icon dấu tích 20dp
+                        CheckCircleIcon(
+                            tint = PrimaryDark,
+                            modifier = Modifier.size(20.dp)
                         )
-                        Text(
-                            text = "Tính hoàn thành, không cộng XP",
-                            fontSize = 11.sp,
-                            color = PrimaryDark.copy(alpha = 0.75f)
-                        )
+
+                        Column(
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = "Tôi đã biết từ này",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = PrimaryDark
+                            )
+                            Text(
+                                text = "Tính hoàn thành, không cộng XP",
+                                fontSize = 11.sp,
+                                color = PrimaryDark.copy(alpha = 0.75f)
+                            )
+                        }
                     }
                 }
 
@@ -656,13 +664,13 @@ fun LessonSettingsSheet(
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(
-                            text = "Rời bài học",
+                            text = leaveOptionText,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
                             color = DangerColor
                         )
                         Text(
-                            text = "Chưa tính hoàn thành",
+                            text = leaveOptionSubtitle,
                             fontSize = 11.sp,
                             color = DangerColor.copy(alpha = 0.75f)
                         )
@@ -717,7 +725,7 @@ fun LessonSettingsSheet(
                 onDismissRequest = { showLeaveDialog = false },
                 title = {
                     Text(
-                        text = "Rời bài học?",
+                        text = leaveDialogTitle,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary
@@ -725,7 +733,7 @@ fun LessonSettingsSheet(
                 },
                 text = {
                     Text(
-                        text = "Tiến độ bài này sẽ không được lưu.",
+                        text = leaveDialogMessage,
                         fontSize = 14.sp,
                         color = TextSecondary
                     )

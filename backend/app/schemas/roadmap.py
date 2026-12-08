@@ -192,6 +192,8 @@ class NodeSummary(Contract):
     visual: dict[str, str]
     status: Literal["NOT_STARTED", "IN_PROGRESS", "COMPLETED", "SKIPPED"]
     available: bool
+    pinyin: str | None = None
+    short_meaning: str | None = None
 
 
 class NodePage(Contract):

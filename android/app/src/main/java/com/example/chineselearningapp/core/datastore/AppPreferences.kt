@@ -60,6 +60,36 @@ class AppPreferences @Inject constructor(@param:ApplicationContext private val c
         context.appPreferences.edit { it[pendingMascotSyncKey] = pending }
     }
 
+    private val freePracticeCountKey = stringPreferencesKey("free_practice_count")
+    private val freePracticeWordFilterKey = stringPreferencesKey("free_practice_word_filter")
+    private val freePracticeModeKey = stringPreferencesKey("free_practice_mode")
+
+    val freePracticeFilter: Flow<com.example.chineselearningapp.domain.model.FreePracticeFilter> =
+        context.appPreferences.data.map { prefs ->
+            val count = prefs[freePracticeCountKey]
+                ?.let { name -> com.example.chineselearningapp.domain.model.FreePracticeCountOption.entries.firstOrNull { it.name == name } }
+                ?: com.example.chineselearningapp.domain.model.FreePracticeCountOption.TEN
+            val wordFilter = prefs[freePracticeWordFilterKey]
+                ?.let { name -> com.example.chineselearningapp.domain.model.FreePracticeWordFilter.entries.firstOrNull { it.name == name } }
+                ?: com.example.chineselearningapp.domain.model.FreePracticeWordFilter.ALL
+            val mode = prefs[freePracticeModeKey]
+                ?.let { name -> com.example.chineselearningapp.domain.model.FreePracticeMode.entries.firstOrNull { it.name == name } }
+                ?: com.example.chineselearningapp.domain.model.FreePracticeMode.MIXED
+            com.example.chineselearningapp.domain.model.FreePracticeFilter(
+                countOption = count,
+                wordFilter = wordFilter,
+                mode = mode
+            )
+        }
+
+    suspend fun setFreePracticeFilter(filter: com.example.chineselearningapp.domain.model.FreePracticeFilter) {
+        context.appPreferences.edit { prefs ->
+            prefs[freePracticeCountKey] = filter.countOption.name
+            prefs[freePracticeWordFilterKey] = filter.wordFilter.name
+            prefs[freePracticeModeKey] = filter.mode.name
+        }
+    }
+
     /** Clear user-specific preferences (e.g., character selection) on sign out. */
     suspend fun clearUserPreferences() {
         context.appPreferences.edit { prefs ->

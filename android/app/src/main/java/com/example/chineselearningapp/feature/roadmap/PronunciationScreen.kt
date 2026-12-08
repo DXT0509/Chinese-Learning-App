@@ -5,13 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
-import android.os.Bundle
-import android.os.SystemClock
 import android.provider.Settings
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -65,8 +59,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.chineselearningapp.core.datastore.AppPreferences
 import com.example.chineselearningapp.core.designsystem.*
+import com.example.chineselearningapp.feature.auth.data.SessionExpired
+import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import retrofit2.HttpException
+import java.io.IOException
 import java.text.Normalizer
 import java.util.Locale
 
@@ -215,6 +215,11 @@ internal fun PronunciationScreen(
     onLeaveLesson: () -> Unit = {},
     onPauseLesson: () -> Unit = {},
     onResumeLesson: () -> Unit = {},
+    showKnownWordOption: Boolean = true,
+    leaveOptionText: String = "Rời bài học",
+    leaveOptionSubtitle: String = "Chưa tính hoàn thành",
+    leaveDialogTitle: String = "Rời bài học?",
+    leaveDialogMessage: String = "Tiến độ bài này sẽ không được lưu.",
     status: @Composable () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -256,23 +261,32 @@ internal fun PronunciationScreen(
     var showPermissionDialog by remember { mutableStateOf(false) }
     var isPermissionDenied by remember { mutableStateOf(false) }
 
-    var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
+    val speechRepository = remember(context) {
+        try {
+            EntryPointAccessors.fromApplication(
+                context.applicationContext,
+                SpeechRepositoryEntryPoint::class.java,
+            ).speechRepository()
+        } catch (_: Exception) {
+            null
+        }
+    }
+    var recognitionJob by remember { mutableStateOf<Job?>(null) }
     var recognizerGeneration by remember { mutableIntStateOf(0) }
-    var captureStartTime by remember { mutableLongStateOf(0L) }
-    var captureEndTime by remember { mutableLongStateOf(0L) }
-    var heardSpeech by remember { mutableStateOf(false) }
-    var peakRms by remember { mutableFloatStateOf(0f) }
-    var latestPartialResults by remember { mutableStateOf<List<String>>(emptyList()) }
+    var stopRecordingAndRecognize by remember { mutableStateOf<() -> Unit>({}) }
+    val audioRecorder = remember {
+        PcmAudioRecorder(
+            scope = coroutineScope,
+            onRms = { rms -> rawRms = rms },
+            onMaxDuration = { stopRecordingAndRecognize() },
+        )
+    }
 
     fun releaseRecognizer() {
         recognizerGeneration++
-        try {
-            speechRecognizer?.cancel()
-            speechRecognizer?.destroy()
-        } catch (_: Exception) {
-        } finally {
-            speechRecognizer = null
-        }
+        recognitionJob?.cancel()
+        recognitionJob = null
+        audioRecorder.release()
     }
 
     fun handleBack() {
@@ -331,185 +345,82 @@ internal fun PronunciationScreen(
         }
     }
 
-    fun startListening(isRetry: Boolean = false) {
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            technicalErrorMessage = "Nhận diện giọng nói không khả dụng trên thiết bị này"
+    fun startListening() {
+        if (speechRepository == null) {
+            technicalErrorMessage = "Dịch vụ nhận diện giọng nói chưa sẵn sàng"
             return
         }
         technicalErrorMessage = null
-        val token = ++recognizerGeneration
-        var sessionFinished = false
-        try {
-            val recognizer = speechRecognizer
-                ?: SpeechRecognizer.createSpeechRecognizer(context).also { speechRecognizer = it }
-            captureStartTime = 0L
-            captureEndTime = 0L
-            heardSpeech = false
-            peakRms = 0f
-            latestPartialResults = emptyList()
+        recognitionJob?.cancel()
+        recognitionJob = null
+        recognizerGeneration++
+        rawRms = 0f
+        micState = MicState.PREPARING
+        if (audioRecorder.start()) {
+            micState = MicState.LISTENING
+        } else {
+            micState = MicState.IDLE
+            technicalErrorMessage = "Không thể mở micro lúc này, thử lại nhé"
+        }
+    }
+
+    stopRecordingAndRecognize = {
+        if (micState == MicState.LISTENING) {
+            val token = ++recognizerGeneration
+            micState = MicState.PROCESSING
             rawRms = 0f
-
-            fun computeDuration(): Int =
-                if (!heardSpeech || captureStartTime == 0L) 1200 else
-                    ((captureEndTime.takeIf { it > 0 } ?: SystemClock.elapsedRealtime()) - captureStartTime)
-                        .coerceIn(1000, 300000).toInt()
-
-            recognizer.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {
-                    if (token != recognizerGeneration || sessionFinished) return
-                    captureStartTime = SystemClock.elapsedRealtime()
-                    micState = MicState.LISTENING
-                }
-
-                override fun onBeginningOfSpeech() {
-                    if (token != recognizerGeneration || sessionFinished) return
-                    heardSpeech = true
-                }
-
-                override fun onRmsChanged(rmsdB: Float) {
-                    if (token != recognizerGeneration || sessionFinished) return
-                    val normalized = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
-                    rawRms = normalized
-                    if (normalized > peakRms) peakRms = normalized
-                }
-
-                override fun onBufferReceived(buffer: ByteArray?) = Unit
-
-                override fun onEndOfSpeech() {
-                    if (token != recognizerGeneration || sessionFinished) return
-                    captureEndTime = SystemClock.elapsedRealtime()
-                    micState = MicState.PROCESSING
-                    rawRms = 0f
-                }
-
-                override fun onError(error: Int) {
-                    if (token != recognizerGeneration || sessionFinished) return
-                    sessionFinished = true
+            val repo = speechRepository
+            recognitionJob = coroutineScope.launch {
+                val recorded = audioRecorder.stopAndBuildWav()
+                if (token != recognizerGeneration) return@launch
+                if (recorded == null || recorded.durationMs < 200 || recorded.peakRms < 0.005f) {
                     micState = MicState.IDLE
-                    rawRms = 0f
-
-                    if ((error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) &&
-                        latestPartialResults.isNotEmpty()
-                    ) {
-                        handleRecognitionResult(latestPartialResults, computeDuration())
-                        return
-                    }
-
-                    if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY && !isRetry) {
-                        releaseRecognizer()
-                        coroutineScope.launch {
-                            delay(180)
-                            startListening(isRetry = true)
-                        }
-                        return
-                    }
-
-                    when (error) {
-                        SpeechRecognizer.ERROR_NO_MATCH,
-                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
-                            noMatchCount++
-                            technicalErrorMessage = if (heardSpeech || peakRms >= 0.25f) {
-                                "Chưa nhận diện rõ, thử đọc chậm và rõ hơn nhé"
-                            } else {
-                                "Mình chưa nghe thấy gì, thử lại nhé"
-                            }
-                        }
-                        SpeechRecognizer.ERROR_NETWORK,
-                        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> {
-                            technicalErrorMessage = "Cần kết nối mạng để nhận diện giọng nói"
-                        }
-                        SpeechRecognizer.ERROR_AUDIO -> {
-                            releaseRecognizer()
-                            technicalErrorMessage = "Không thu được âm thanh từ micro, thử lại nhé"
-                        }
-                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
-                            technicalErrorMessage = "Ứng dụng chưa có quyền sử dụng micro"
-                        }
-                        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
-                        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> {
-                            technicalErrorMessage = "Thiết bị chưa hỗ trợ nhận diện tiếng Trung"
-                        }
-                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
-                            releaseRecognizer()
-                            technicalErrorMessage = "Mic đang bận, thử lại sau giây lát nhé"
-                        }
-                        SpeechRecognizer.ERROR_SERVER,
-                        SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> {
-                            technicalErrorMessage = "Dịch vụ nhận diện đang bận, thử lại nhé"
-                        }
-                        else -> {
-                            releaseRecognizer()
-                            technicalErrorMessage = "Không thể nhận diện lúc này, thử lại nhé"
-                        }
-                    }
+                    technicalErrorMessage = "Mình chưa nghe thấy gì, thử lại nhé"
+                    return@launch
                 }
-
-                override fun onResults(results: Bundle?) {
-                    if (token != recognizerGeneration || sessionFinished) return
-                    sessionFinished = true
+                if (repo == null) {
                     micState = MicState.IDLE
-                    rawRms = 0f
-                    val rawCandidates = results
-                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?.filter { it.isNotBlank() }
-                        .orEmpty()
-                    val candidates = if (rawCandidates.isNotEmpty()) rawCandidates else latestPartialResults
-                    handleRecognitionResult(candidates, computeDuration())
+                    technicalErrorMessage = "Dịch vụ nhận diện giọng nói chưa sẵn sàng"
+                    return@launch
                 }
-
-                override fun onPartialResults(partialResults: Bundle?) {
-                    if (token != recognizerGeneration || sessionFinished) return
-                    val partials = partialResults
-                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?.filter { it.isNotBlank() }
-                        .orEmpty()
-                    if (partials.isNotEmpty()) {
-                        latestPartialResults = partials
-                    }
-                }
-
-                override fun onEvent(eventType: Int, params: Bundle?) = Unit
-            })
-
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(
-                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                    if (mode == PronunciationMode.WORD) {
-                        RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH
+                try {
+                    val candidates = repo.recognize(recorded.wavBytes, hint = target)
+                    if (token != recognizerGeneration) return@launch
+                    micState = MicState.IDLE
+                    if (candidates.isEmpty()) {
+                        technicalErrorMessage = "Mình chưa nghe thấy gì, thử lại nhé"
                     } else {
-                        RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                        handleRecognitionResult(candidates, recorded.durationMs.coerceIn(1000, 300000))
                     }
-                )
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "zh-CN")
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    val hints = ArrayList<String>().apply {
-                        add(target)
-                        NUMBER_HOMOPHONES[normalizePronunciationSpeech(target)]?.let { addAll(it) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: SessionExpired) {
+                    if (token == recognizerGeneration) {
+                        micState = MicState.IDLE
+                        technicalErrorMessage = "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại"
                     }
-                    putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, hints)
+                } catch (_: IOException) {
+                    if (token == recognizerGeneration) {
+                        micState = MicState.IDLE
+                        technicalErrorMessage = "Cần kết nối mạng để nhận diện giọng nói"
+                    }
+                } catch (_: HttpException) {
+                    if (token == recognizerGeneration) {
+                        micState = MicState.IDLE
+                        technicalErrorMessage = "Dịch vụ nhận diện đang bận, thử lại nhé"
+                    }
+                } catch (_: Exception) {
+                    if (token == recognizerGeneration) {
+                        micState = MicState.IDLE
+                        technicalErrorMessage = "Không thể nhận diện lúc này, thử lại nhé"
+                    }
                 }
             }
-            recognizer.startListening(intent)
-            micState = MicState.PREPARING
-        } catch (_: Exception) {
-            releaseRecognizer()
-            micState = MicState.IDLE
-            technicalErrorMessage = "Không thể kết nối dịch vụ nhận diện giọng nói"
         }
     }
 
     fun stopListeningEarly() {
-        try {
-            speechRecognizer?.stopListening()
-            micState = MicState.PROCESSING
-        } catch (_: Exception) {
-            micState = MicState.IDLE
-        }
+        stopRecordingAndRecognize()
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -575,29 +486,16 @@ internal fun PronunciationScreen(
             MicState.LISTENING -> {
                 delay(20_000)
                 if (micState == MicState.LISTENING) {
-                    val partials = latestPartialResults
-                    releaseRecognizer()
-                    micState = MicState.IDLE
-                    rawRms = 0f
-                    if (partials.isNotEmpty()) {
-                        handleRecognitionResult(partials, 1200)
-                    } else {
-                        technicalErrorMessage = "Mình chưa nghe thấy gì, thử lại nhé"
-                    }
+                    stopRecordingAndRecognize()
                 }
             }
             MicState.PROCESSING -> {
-                delay(15_000)
+                delay(65_000)
                 if (micState == MicState.PROCESSING) {
-                    val partials = latestPartialResults
                     releaseRecognizer()
                     micState = MicState.IDLE
                     rawRms = 0f
-                    if (partials.isNotEmpty()) {
-                        handleRecognitionResult(partials, 1200)
-                    } else {
-                        technicalErrorMessage = "Không thể nhận diện lúc này, thử lại nhé"
-                    }
+                    technicalErrorMessage = "Không thể nhận diện lúc này, thử lại nhé"
                 }
             }
             MicState.IDLE -> Unit
@@ -614,7 +512,8 @@ internal fun PronunciationScreen(
 
     val mascotMessage = when {
         micState == MicState.PREPARING -> "Đợi xíu, đang mở mic…"
-        micState == MicState.LISTENING -> "Cứ đọc tự nhiên, mình đang nghe nè 👂"
+        micState == MicState.LISTENING -> "Cứ đọc tự nhiên, xong rồi nhấn lại mic nhé 👂"
+        micState == MicState.PROCESSING -> "Đang nhận diện giọng nói…"
         incorrectAttempts >= 2 -> "Khó nhỉ, thử thêm lần nữa, hoặc bỏ qua cũng được 💪"
         else -> "Nhấn mic và đọc to, rõ nhé! 🎤"
     }
@@ -1221,7 +1120,12 @@ internal fun PronunciationScreen(
             LessonSettingsSheet(
                 onKnownWord = onKnownWord,
                 onLeaveLesson = onLeaveLesson,
-                onDismiss = { showSettingsSheet = false }
+                onDismiss = { showSettingsSheet = false },
+                showKnownWordOption = showKnownWordOption,
+                leaveOptionText = leaveOptionText,
+                leaveOptionSubtitle = leaveOptionSubtitle,
+                leaveDialogTitle = leaveDialogTitle,
+                leaveDialogMessage = leaveDialogMessage
             )
         }
 

@@ -1,10 +1,21 @@
 package com.example.chineselearningapp.domain.model
 
-data class Roadmap(val id: String, val versionId: String, val title: String)
+data class Roadmap(val id: String, val versionId: String, val title: String, val unitTitle: String? = null)
 data class RoadmapCatalog(val items: List<Roadmap>, val nextOffset: Int?)
-data class RoadmapNode(val id: String, val versionId: String, val position: Int,
-    val type: String, val title: String, val section: String, val status: String, val available: Boolean) {
+data class RoadmapNode(
+    val id: String,
+    val versionId: String,
+    val position: Int,
+    val type: String,
+    val title: String,
+    val section: String,
+    val status: String,
+    val available: Boolean,
+    val pinyin: String? = null,
+    val shortMeaning: String? = null
+) {
     val canOpen get() = available || status in setOf("COMPLETED", "SKIPPED")
+    val isPassed get() = status in setOf("COMPLETED", "SKIPPED")
 }
 data class RoadmapPage(val versionId: String, val items: List<RoadmapNode>, val nextPosition: Int?,
     val currentPosition: Int?, val sections: Map<String, Int>)

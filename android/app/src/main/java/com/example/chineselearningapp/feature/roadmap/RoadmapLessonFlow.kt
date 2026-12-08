@@ -26,22 +26,6 @@ import com.example.chineselearningapp.domain.model.Word
 @Composable
 internal fun RoadmapLessonFlow(server: RoadmapState, model: RoadmapViewModel, lessonModel: LessonViewModel? = null) {
     val content = checkNotNull(server.lesson)
-    if (content.type == "REVIEW") {
-        val session = remember(content.nodeVersionId) { content.toReviewSession() }
-        ReviewSessionFlow(
-            session = session,
-            lessonModel = lessonModel,
-            recognizer = model.handwritingRecognizer,
-            onBack = { model.leave() },
-            onFinish = {
-                if (server.ready && server.completion == null) {
-                    model.complete()
-                }
-                model.continuePath()
-            }
-        )
-        return
-    }
     val word = content.words.getOrNull(server.wordIndex) ?: return
     val flowKey = "lesson:${content.nodeVersionId}:${server.flowRunId}"
     val lesson: LessonViewModel = lessonModel ?: viewModel(key = flowKey, factory = viewModelFactory {
@@ -383,7 +367,7 @@ internal fun RoadmapLessonFlow(server: RoadmapState, model: RoadmapViewModel, le
             }
             LessonStep.Summary -> LessonSummaryScreen(state, server.completion, enabled, server.ready, ::back,
                 model::complete, {
-                    if (server.wordIndex < content.words.lastIndex) {
+                    if (server.wordIndex < content.words.lastIndex && server.completion == null) {
                         lesson.nextWord()
                         model.word(server.wordIndex + 1)
                     } else {

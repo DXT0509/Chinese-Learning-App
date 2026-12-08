@@ -86,6 +86,7 @@ import com.example.chineselearningapp.core.designsystem.TianZiGeGrid
 import com.example.chineselearningapp.core.designsystem.MascotView
 import com.example.chineselearningapp.domain.model.MascotExpression
 import com.example.chineselearningapp.core.designsystem.ToolbarTextColor
+import com.example.chineselearningapp.core.designsystem.masteryLevelToken
 import com.example.chineselearningapp.domain.vocabulary.LearnedWord
 import com.example.chineselearningapp.feature.roadmap.LessonPrimary3DButton
 
@@ -99,7 +100,9 @@ fun VocabularyScreen(
     onClearFilters: () -> Unit,
     onRefresh: () -> Unit,
     onOpenWord: (String) -> Unit,
-    onOpenDictionary: () -> Unit
+    onOpenDictionary: () -> Unit,
+    levelFilter: Int? = state.levelFilter,
+    onClearLevelFilter: () -> Unit = {}
 ) {
     LazyColumn(
         modifier = Modifier
@@ -151,7 +154,9 @@ fun VocabularyScreen(
                 )
                 FilterChipRow(
                     selectedFilter = state.filter,
-                    onFilterChange = onFilterChange
+                    onFilterChange = onFilterChange,
+                    levelFilter = levelFilter,
+                    onClearLevelFilter = onClearLevelFilter
                 )
                 SortSelectorRow(
                     selectedSort = state.sort,
@@ -402,7 +407,9 @@ private fun VocabularySearchBar(
 @Composable
 private fun FilterChipRow(
     selectedFilter: VocabularyFilter,
-    onFilterChange: (VocabularyFilter) -> Unit
+    onFilterChange: (VocabularyFilter) -> Unit,
+    levelFilter: Int? = null,
+    onClearLevelFilter: () -> Unit = {}
 ) {
     val chips = listOf(
         VocabularyFilter.ALL to "Tất cả",
@@ -416,8 +423,36 @@ private fun FilterChipRow(
             .padding(bottom = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        if (levelFilter != null) {
+            val token = masteryLevelToken(levelFilter)
+            val shape = RoundedCornerShape(16.dp)
+            Box(modifier = Modifier.padding(bottom = 3.dp)) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .offset(y = 3.dp)
+                        .background(token.barColor.copy(alpha = 0.7f), shape)
+                )
+                Box(
+                    modifier = Modifier
+                        .height(32.dp)
+                        .clip(shape)
+                        .background(token.barColor, shape)
+                        .clickable(onClick = onClearLevelFilter)
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Mức ${token.level}: ${token.name} ✕",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White
+                    )
+                }
+            }
+        }
         chips.forEach { (filter, label) ->
-            val selected = filter == selectedFilter
+            val selected = levelFilter == null && filter == selectedFilter
             val shape = RoundedCornerShape(16.dp)
             Box(
                 modifier = Modifier.padding(bottom = if (selected) 3.dp else 0.dp)
@@ -663,14 +698,7 @@ internal fun HanziTianZiGeTile(hanzi: String) {
 @Composable
 internal fun MasterySegmentedBar(level: Int) {
     val clamped = level.coerceIn(0, 5)
-    val activeColor = when (clamped) {
-        1 -> Color(0xFFEF9F27)
-        2 -> Color(0xFFE24B4A)
-        3 -> Color(0xFF378ADD)
-        4 -> Color(0xFF1A7A4A)
-        5 -> Color(0xFF7F77DD)
-        else -> InactiveStrokeColor
-    }
+    val activeColor = if (clamped > 0) masteryLevelToken(clamped).barColor else InactiveStrokeColor
     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         for (index in 0 until 5) {
             Box(

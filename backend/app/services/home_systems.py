@@ -1,3 +1,4 @@
+import calendar
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
@@ -19,6 +20,7 @@ from app.models.roadmap import NodeProgress
 from app.schemas.home_systems import (
     CheckInDayOut,
     CheckInDayStateEnum,
+    CheckInMonthOut,
     CheckInResultOut,
     CheckInStatusEnum,
     GoldBalanceOut,
@@ -357,6 +359,59 @@ class HomeSystemsService:
                 state = CheckInDayStateEnum.FUTURE
             result.append(CheckInDayOut(date=day, state=state))
         return result
+
+    async def get_check_in_month(
+        self, user_id: UUID, year: int, month: int, tz_offset_minutes: int
+    ) -> CheckInMonthOut:
+        clamped_offset = max(-720, min(840, tz_offset_minutes))
+        today = local_date_for_offset(self.now_provider(), clamped_offset)
+        user = await self.session.get(User, user_id)
+        account_created_date = (
+            local_date_for_offset(user.created_at, clamped_offset)
+            if user is not None and user.created_at is not None
+            else today
+        )
+
+        days_in_month = calendar.monthrange(year, month)[1]
+        first_day = date(year, month, 1)
+        last_day = date(year, month, days_in_month)
+
+        checked_rows = (
+            await self.session.scalars(
+                select(UserCheckInDate.check_in_date)
+                .where(
+                    UserCheckInDate.user_id == user_id,
+                    UserCheckInDate.check_in_date >= first_day,
+                    UserCheckInDate.check_in_date <= last_day,
+                )
+                .order_by(UserCheckInDate.check_in_date.asc())
+            )
+        ).all()
+
+        offset_delta = timedelta(minutes=clamped_offset)
+        start_utc = datetime(year, month, 1, 0, 0, 0, tzinfo=UTC) - offset_delta
+        if month == 12:
+            next_month_start = datetime(year + 1, 1, 1, 0, 0, 0, tzinfo=UTC) - offset_delta
+        else:
+            next_month_start = datetime(year, month + 1, 1, 0, 0, 0, tzinfo=UTC) - offset_delta
+
+        gold_received = await self.session.scalar(
+            select(func.coalesce(func.sum(UserGoldTransaction.amount), 0)).where(
+                UserGoldTransaction.user_id == user_id,
+                UserGoldTransaction.reason == GoldReasonEnum.CHECK_IN.value,
+                UserGoldTransaction.created_at >= start_utc,
+                UserGoldTransaction.created_at < next_month_start,
+            )
+        )
+
+        return CheckInMonthOut(
+            year=year,
+            month=month,
+            today=today,
+            account_created_date=account_created_date,
+            checked_dates=list(checked_rows),
+            gold_received=int(gold_received or 0),
+        )
 
     async def check_in_today(
         self, user_id: UUID, tz_offset_minutes: int
